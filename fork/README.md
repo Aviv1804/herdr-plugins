@@ -17,7 +17,7 @@ Fork the agent session in the focused [Herdr](https://herdr.dev) pane into a new
 | `hazan.fork.fork-tab` | a new tab |
 | `hazan.fork.fork-workspace` | a new workspace |
 
-The fork starts in the same working directory, takes focus, and its pane is named `⑂` followed by the name of the pane you forked, if it has one. After the agent exits, the pane stays a normal shell.
+The fork starts in the directory the agent is running in, takes focus, and its pane is named `⑂` followed by the name of the pane you forked, if it has one. After the agent exits, the pane stays a normal shell.
 
 Before forking, the plugin checks that the pane runs a supported agent and that Herdr reports what its fork command needs. If a check fails, it shows a notification and creates nothing.
 
@@ -25,6 +25,7 @@ Before forking, the plugin checks that the pane runs a supported agent and that 
 
 - Herdr 0.9.5 or newer.
 - Python 3.11 or newer.
+- Linux or macOS.
 
 ## Install
 

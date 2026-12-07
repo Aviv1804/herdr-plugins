@@ -17,6 +17,9 @@ if os.environ.get("STUB_MODE") == "garbage":
     sys.exit(0)
 
 key = " ".join(args[:2])
+if key in os.environ.get("STUB_FAIL", "").split(","):
+    sys.stderr.write(os.environ.get("STUB_STDERR", ""))
+    sys.exit(1)
 if key == "pane current":
     sys.stdout.write(open(os.environ["STUB_CURRENT"], encoding="utf-8").read())
 elif key == "pane split":

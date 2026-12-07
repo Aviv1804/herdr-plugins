@@ -13,7 +13,7 @@ from herdr_client import AgentSession, Pane  # noqa: E402
 
 def pane(agent, value="sess-123", kind="id"):
     session = None if value is None else AgentSession(kind=kind, value=value)
-    return Pane(pane_id="w1:p2", tab_id="w1:t1", cwd="/work", agent=agent, agent_session=session)
+    return Pane(pane_id="w1:p2", tab_id="w1:t1", workspace_id="w1", cwd="/work", agent=agent, agent_session=session)
 
 
 class ForkCommandTest(unittest.TestCase):

@@ -59,7 +59,7 @@ class ForkTest(unittest.TestCase):
 
     def test_tab(self):
         self.fork("claude-pane", "tab")
-        self.assertCalled("tab create --cwd /work --focus")
+        self.assertCalled("tab create --workspace w1 --cwd /work --focus")
         self.assertCalled("pane run w1:p9 claude --resume sess-123 --fork-session")
         self.assertCalled("pane rename w1:p9 ⑂")
 
@@ -85,9 +85,17 @@ class ForkTest(unittest.TestCase):
     def test_title_of_an_unnamed_pane_is_the_marker(self):
         self.assertEqual(self.title_of_fork(label=None, terminal_title_stripped="fix-login"), ["\u2442"])
 
+    def test_forking_a_fork_adds_another_marker(self):
+        # By design: the markers show how many forks deep a pane is.
+        self.assertEqual(self.title_of_fork(label="\u2442 api work"), ["\u2442 \u2442 api work"])
+
     def test_a_session_value_cannot_run_shell_commands(self):
         self.fork("bad-session", "right")
         self.assertCalled("pane run w1:p9 claude --resume 'x; rm -rf ~' --fork-session")
+
+    def test_a_failure_is_written_to_stderr(self):
+        self.mode = "garbage"
+        self.assertIn("fork.py: unreadable response", self.fork("claude-pane", "right").stderr)
 
     # --- refusals: notify, exit non-zero, create nothing
     def assertRefused(self, r):
