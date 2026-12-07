@@ -7,11 +7,11 @@ from fork_commands import ForkError, get_fork_command
 from herdr_client import HerdrClient, HerdrClientError, Pane, Placement
 
 
-def parse_placement(argv: list[str]) -> Placement:
+def parse_placement(args: list[str]) -> Placement:
     """Read the placement from the command line.
 
     Args:
-        argv: The command line, including the script name.
+        args: The command line arguments, without the script name.
 
     Returns:
         Where the fork should open.
@@ -21,7 +21,7 @@ def parse_placement(argv: list[str]) -> Placement:
     """
     parser = argparse.ArgumentParser(description="Fork the focused pane's agent session into a new pane.")
     parser.add_argument("placement", type=Placement, choices=list(Placement), help="where the fork opens")
-    return parser.parse_args(argv[1:]).placement
+    return parser.parse_args(args).placement
 
 
 def fork(herdr_client: HerdrClient, source: Pane, placement: Placement) -> None:
@@ -41,11 +41,11 @@ def fork(herdr_client: HerdrClient, source: Pane, placement: Placement) -> None:
     herdr_client.create_pane(source, placement, new_title=title, launch_command=command)
 
 
-def main(argv: list[str]) -> int:
+def main(args: list[str]) -> int:
     """Fork the focused pane, showing a notification if that fails.
 
     Args:
-        argv: The command line, including the script name.
+        args: The command line arguments, without the script name.
 
     Returns:
         The exit status.
@@ -53,7 +53,7 @@ def main(argv: list[str]) -> int:
     Raises:
         SystemExit: The arguments are invalid, or help was asked for.
     """
-    placement = parse_placement(argv)
+    placement = parse_placement(args)
     herdr_client = HerdrClient()
     try:
         fork(herdr_client, herdr_client.current_pane(), placement)
@@ -65,4 +65,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main(sys.argv[1:]))
