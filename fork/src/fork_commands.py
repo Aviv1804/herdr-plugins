@@ -1,16 +1,13 @@
-"""The agents this plugin can fork, and the command that forks each one.
-
-To add an agent, write a function that builds its command from the pane and list
-it in FORK_COMMANDS under the agent name herdr reports. The command is typed into
-a shell, so quote it (shlex.join).
-"""
-import shlex
+"""The agents this plugin can fork, and the command that forks each one."""
+import re
 from collections.abc import Callable
 
 from herdr_client import Pane
 
 
 BuildForkCommand = Callable[[Pane], str]
+
+PLAIN_WORD = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*")
 
 
 class ForkError(Exception):
@@ -27,12 +24,14 @@ def build_claude_fork_command(pane: Pane) -> str:
         The shell command.
 
     Raises:
-        ForkError: The pane has no Claude session ID.
+        ForkError: The pane has no usable Claude session ID.
     """
     session = pane.agent_session
     if session is None or session.kind != "id":
         raise ForkError("No Claude session ID for this pane. Is the herdr integration installed?")
-    return shlex.join(["claude", "--resume", session.value, "--fork-session"])
+    if not PLAIN_WORD.fullmatch(session.value):
+        raise ForkError("This pane's Claude session ID has unexpected characters.")
+    return f"claude --resume {session.value} --fork-session"
 
 
 FORK_COMMANDS: dict[str, BuildForkCommand] = {

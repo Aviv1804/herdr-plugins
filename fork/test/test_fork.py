@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FORK = HERE.parent / "src" / "fork.py"
-STUB = HERE / "stub_herdr.py"
+STUB = HERE / ("stub_herdr.cmd" if os.name == "nt" else "stub_herdr.py")
 
 
 class ForkTest(unittest.TestCase):
@@ -89,10 +89,6 @@ class ForkTest(unittest.TestCase):
         # By design: the markers show how many forks deep a pane is.
         self.assertEqual(self.title_of_fork(label="\u2442 api work"), ["\u2442 \u2442 api work"])
 
-    def test_a_session_value_cannot_run_shell_commands(self):
-        self.fork("bad-session", "right")
-        self.assertCalled("pane run w1:p9 claude --resume 'x; rm -rf ~' --fork-session")
-
     def test_a_failure_is_written_to_stderr(self):
         self.mode = "garbage"
         self.assertIn("fork.py: unreadable response", self.fork("claude-pane", "right").stderr)
@@ -105,6 +101,9 @@ class ForkTest(unittest.TestCase):
 
     def test_refuses_unsupported_pane(self):
         self.assertRefused(self.fork("shell-pane", "right"))
+
+    def test_refuses_a_session_id_that_a_shell_could_run(self):
+        self.assertRefused(self.fork("bad-session", "right"))
 
     def test_refuses_missing_session_id(self):
         self.assertRefused(self.fork("no-session", "right"))

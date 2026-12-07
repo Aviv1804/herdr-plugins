@@ -3,7 +3,7 @@ name = "fork"
 version = "0.1.1"
 min_herdr_version = "0.9.5"
 description = "Fork the focused pane's agent session into a new pane."
-platforms = ["linux", "macos"]
+platforms = ["linux", "macos", "windows"]
 
 [[actions]]
 id = "fork-right"

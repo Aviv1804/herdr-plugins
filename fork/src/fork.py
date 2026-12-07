@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hazan.fork: fork the focused pane's agent session into a new pane."""
+"""Fork: fork the focused pane's agent session into a new pane."""
 import argparse
 import sys
 
@@ -36,9 +36,9 @@ def fork(herdr_client: HerdrClient, source: Pane, placement: Placement) -> None:
         ForkError: The pane cannot be forked; nothing was created.
         HerdrClientError: A herdr call failed.
     """
-    command = get_fork_command(source)  # every check passes before anything is created
-    title = f"⑂ {source.label or ''}".strip()
-    herdr_client.create_pane(source, placement, new_title=title, launch_command=command)
+    command = get_fork_command(source)
+    new_title = f"⑂ {source.label or ''}".strip()
+    herdr_client.create_pane(source, placement, new_title=new_title, launch_command=command)
 
 
 def main(args: list[str]) -> int:
@@ -52,6 +52,7 @@ def main(args: list[str]) -> int:
     """
     placement = parse_placement(args)
     herdr_client = HerdrClient()
+
     try:
         fork(herdr_client, herdr_client.current_pane(), placement)
     except (ForkError, HerdrClientError) as e:

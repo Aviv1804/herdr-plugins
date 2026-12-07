@@ -25,7 +25,7 @@ Before forking, the plugin checks that the pane runs a supported agent and that 
 
 - Herdr 0.9.5 or newer.
 - Python 3.11 or newer.
-- Linux or macOS.
+- Linux, macOS or Windows.
 
 ## Install
 

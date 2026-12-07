@@ -36,9 +36,17 @@ class ForkCommandTest(unittest.TestCase):
                 with self.assertRaisesRegex(ForkError, "Claude session ID"):
                     get_fork_command(pane("claude", value, kind))
 
-    def test_the_session_id_is_quoted_for_the_shell(self):
-        self.assertEqual(get_fork_command(pane("claude", "x; rm -rf ~")),
-                         "claude --resume 'x; rm -rf ~' --fork-session")
+    def test_a_session_id_that_a_shell_could_read_as_more_than_a_word_is_refused(self):
+        # No quoting works in sh, PowerShell and cmd alike, so only plain IDs are typed.
+        for value in ("x; rm -rf ~", "a&calc", "a|b", "$(id)", "%PATH%", "a b", "a'b", 'a"b', "a\nb", "abc\n",
+                      "--help", ""):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ForkError, "unexpected characters"):
+                    get_fork_command(pane("claude", value))
+
+    def test_a_uuid_session_id_is_typed_as_is(self):
+        value = "29e1d215-efe0-42f2-90bc-96d0450c24da"
+        self.assertEqual(get_fork_command(pane("claude", value)), f"claude --resume {value} --fork-session")
 
 
 if __name__ == "__main__":

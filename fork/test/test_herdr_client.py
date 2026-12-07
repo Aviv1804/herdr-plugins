@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE.parent / "src"))
 
 from herdr_client import AgentSession, HerdrClient, HerdrClientError, Pane, Placement  # noqa: E402
 
-STUB = str(HERE / "stub_herdr.py")
+STUB = str(HERE / ("stub_herdr.cmd" if os.name == "nt" else "stub_herdr.py"))
 SOURCE = Pane(pane_id="w1:p2", tab_id="w1:t1", workspace_id="w1", cwd="/work", agent="claude",
               agent_session=AgentSession(kind="id", value="sess-123"))
 CURRENT = ('{"result":{"pane":{"pane_id":"w1:p2","tab_id":"w1:t1","workspace_id":"w1","cwd":"/work",'
