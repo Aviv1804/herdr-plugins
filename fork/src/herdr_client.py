@@ -37,7 +37,6 @@ class Pane:
     agent: str | None
     agent_session: AgentSession | None
     label: str | None = None  # the name the user gave the pane
-    terminal_title_stripped: str | None = None  # set by the program running in it
 
 
 class Herdr:
@@ -71,7 +70,6 @@ class Herdr:
                 agent=pane.get("agent"),
                 agent_session=AgentSession(session["kind"], session["value"]) if session else None,
                 label=pane.get("label"),
-                terminal_title_stripped=pane.get("terminal_title_stripped"),
             )
         except (KeyError, TypeError, AttributeError) as e:
             raise HerdrError(f"unexpected reply from herdr pane current: {e!r}") from e
@@ -102,24 +100,6 @@ class Herdr:
         self._call("pane", "run", new, launch_command)
         self._call("pane", "rename", new, new_title)
         return new
-
-    def tab_label(self, tab_id: str) -> str:
-        """Get a tab's title.
-
-        Args:
-            tab_id: The tab.
-
-        Returns:
-            The title, or an empty string if it has none.
-
-        Raises:
-            HerdrError: The call failed.
-        """
-        reply = self._json("tab", "get", tab_id)
-        try:
-            return reply["result"]["tab"].get("label") or ""
-        except (KeyError, TypeError, AttributeError) as e:
-            raise HerdrError(f"unexpected reply from herdr tab get: {e!r}") from e
 
     def notify(self, title: str, body: str) -> None:
         """Show a notification.

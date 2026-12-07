@@ -59,9 +59,6 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(HerdrError):
             self.herdr.current_pane()
 
-    def test_tab_label(self):
-        self.assertEqual(self.herdr.tab_label("w1:t1"), "my tab")
-
     def test_failing_command_raises(self):
         os.environ["STUB_MODE"] = "fail"
         with self.assertRaises(HerdrError):

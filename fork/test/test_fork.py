@@ -49,25 +49,25 @@ class ForkTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertCalled("pane split --pane w1:p2 --direction right --cwd /work --focus")
         self.assertCalled("pane run w1:p9 claude --resume sess-123 --fork-session")
-        self.assertCalled("pane rename w1:p9 ⑂ my tab")
+        self.assertCalled("pane rename w1:p9 ⑂")
 
     def test_down(self):
         self.fork("claude-pane", "down")
         self.assertCalled("pane split --pane w1:p2 --direction down --cwd /work --focus")
         self.assertCalled("pane run w1:p9 claude --resume sess-123 --fork-session")
-        self.assertCalled("pane rename w1:p9 ⑂ my tab")
+        self.assertCalled("pane rename w1:p9 ⑂")
 
     def test_tab(self):
         self.fork("claude-pane", "tab")
         self.assertCalled("tab create --cwd /work --focus")
         self.assertCalled("pane run w1:p9 claude --resume sess-123 --fork-session")
-        self.assertCalled("pane rename w1:p9 ⑂ my tab")
+        self.assertCalled("pane rename w1:p9 ⑂")
 
     def test_workspace(self):
         self.fork("claude-pane", "workspace")
         self.assertCalled("workspace create --cwd /work --focus")
         self.assertCalled("pane run w9:p1 claude --resume sess-123 --fork-session")
-        self.assertCalled("pane rename w9:p1 ⑂ my tab")
+        self.assertCalled("pane rename w9:p1 ⑂")
 
     # --- the new pane is named after the source pane
     def title_of_fork(self, **pane_fields):
@@ -79,17 +79,11 @@ class ForkTest(unittest.TestCase):
         self.fork("claude-pane", "right")
         return [c.removeprefix("pane rename w1:p9 ") for c in self.calls() if c.startswith("pane rename")]
 
-    def test_title_prefers_the_pane_name(self):
-        self.assertEqual(self.title_of_fork(label="api work", terminal_title_stripped="fix-login"), ["⑂ api work"])
+    def test_title_is_the_marker_and_the_pane_name(self):
+        self.assertEqual(self.title_of_fork(label="api work"), ["\u2442 api work"])
 
-    def test_title_falls_back_to_the_terminal_title(self):
-        self.assertEqual(self.title_of_fork(label=None, terminal_title_stripped="fix-login"), ["⑂ fix-login"])
-
-    def test_title_falls_back_to_the_tab(self):
-        self.assertEqual(self.title_of_fork(), ["⑂ my tab"])
-
-    def test_forking_a_fork_keeps_one_marker(self):
-        self.assertEqual(self.title_of_fork(label="⑂ api work"), ["⑂ api work"])
+    def test_title_of_an_unnamed_pane_is_the_marker(self):
+        self.assertEqual(self.title_of_fork(label=None, terminal_title_stripped="fix-login"), ["\u2442"])
 
     def test_a_session_value_cannot_run_shell_commands(self):
         self.fork("bad-session", "right")

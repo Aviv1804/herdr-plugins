@@ -22,5 +22,3 @@ elif key == "tab create":
     print('{"result":{"tab":{"tab_id":"w1:t9"},"root_pane":{"pane_id":"w1:p9"}}}')
 elif key == "workspace create":
     print('{"result":{"workspace":{"workspace_id":"w9"},"root_pane":{"pane_id":"w9:p1"}}}')
-elif key == "tab get":
-    print('{"result":{"tab":{"tab_id":"w1:t1","label":"my tab"}}}')

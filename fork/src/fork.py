@@ -37,8 +37,7 @@ def fork(herdr: Herdr, source: Pane, placement: Placement) -> None:
         HerdrError: A herdr call failed.
     """
     command = fork_command(source)  # every check passes before anything is created
-    name = source.label or source.terminal_title_stripped or herdr.tab_label(source.tab_id)
-    title = f"⑂ {name.removeprefix('⑂ ')}"  # a fork of a fork keeps one marker
+    title = f"⑂ {source.label or ''}".strip()
     herdr.create_pane(source, placement, new_title=title, launch_command=command)
 
 
