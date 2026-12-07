@@ -19,7 +19,7 @@ Fork the agent session in the focused [Herdr](https://herdr.dev) pane into a new
 
 The fork starts in the same working directory, takes focus, and its pane is named `⑂ <source tab title>`. After the agent exits, the pane stays a normal shell.
 
-Before forking, the plugin checks that the pane runs a supported agent and that its session can be forked. If a check fails, it shows a notification and creates nothing.
+Before forking, the plugin checks that the pane runs a supported agent and that Herdr reports what its fork command needs. If a check fails, it shows a notification and creates nothing.
 
 ## Requirements
 

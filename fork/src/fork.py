@@ -3,8 +3,7 @@
 import argparse
 import sys
 
-from agents import get_forkable
-from agents.forkable import ForkError
+from agents import ForkError, fork_command
 from herdr_client.client import Herdr, HerdrError, Pane, Placement
 
 
@@ -37,7 +36,7 @@ def fork(herdr: Herdr, source: Pane, placement: Placement) -> None:
         ForkError: The pane cannot be forked; nothing was created.
         HerdrError: A herdr call failed.
     """
-    command = get_forkable(source).fork()  # every check passes before anything is created
+    command = fork_command(source)  # every check passes before anything is created
     new = herdr.create_pane(placement, source)
     title = herdr.tab_label(source.tab_id)
     herdr.run(new, command)

@@ -18,9 +18,6 @@ class ForkTest(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.log = self.tmp / "log"
         self.log.write_text("")
-        projects = self.tmp / "claude" / "projects" / "-work"
-        projects.mkdir(parents=True)
-        (projects / "sess-123.jsonl").write_text("")
 
     def fork(self, fixture, *args):
         env = dict(
@@ -29,7 +26,6 @@ class ForkTest(unittest.TestCase):
             STUB_LOG=str(self.log),
             STUB_MODE=getattr(self, "mode", ""),
             STUB_CURRENT=str(HERE / "fixtures" / f"{fixture}.json"),
-            CLAUDE_CONFIG_DIR=str(self.tmp / "claude"),
         )
         return subprocess.run(
             [sys.executable, str(FORK), *args], env=env, capture_output=True, text=True
@@ -72,23 +68,22 @@ class ForkTest(unittest.TestCase):
         self.assertCalled("pane run w9:p1 claude --resume sess-123 --fork-session")
         self.assertCalled("pane rename w9:p1 ⑂ my tab")
 
+    def test_a_session_value_cannot_run_shell_commands(self):
+        self.fork("bad-session", "right")
+        self.assertCalled("pane run w1:p9 claude --resume 'x; rm -rf ~' --fork-session")
+
     # --- refusals: notify, exit non-zero, create nothing
     def assertRefused(self, r):
         self.assertNotEqual(r.returncode, 0)
         self.assertTrue(any(c.startswith("notification show") for c in self.calls()))
         self.assertNothingCreated()
 
-    def test_refuses_non_claude_pane(self):
+    def test_refuses_unsupported_pane(self):
         self.assertRefused(self.fork("shell-pane", "right"))
 
     def test_refuses_missing_session_id(self):
         self.assertRefused(self.fork("no-session", "right"))
 
-    def test_refuses_missing_transcript(self):
-        self.assertRefused(self.fork("no-transcript", "right"))
-
-    def test_refuses_unsafe_session_id(self):
-        self.assertRefused(self.fork("bad-session", "right"))
 
     def test_bad_target_is_a_usage_error(self):
         for args in (["sideways"], []):
