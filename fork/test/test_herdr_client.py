@@ -9,7 +9,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src"))
 
-from herdr_client import AgentSession, Herdr, HerdrError, Pane, Placement  # noqa: E402
+from herdr_client import AgentSession, HerdrClient, HerdrClientError, Pane, Placement  # noqa: E402
 
 STUB = str(HERE / "stub_herdr.py")
 SOURCE = Pane(pane_id="w1:p2", tab_id="w1:t1", cwd="/work", agent="claude",
@@ -29,13 +29,13 @@ class ClientTest(unittest.TestCase):
         env = mock.patch.dict(os.environ, STUB_LOG=str(self.log), STUB_CURRENT=str(current), STUB_MODE="")
         env.start()
         self.addCleanup(env.stop)
-        self.herdr = Herdr(STUB)
+        self.herdr_client = HerdrClient(STUB)
 
     def calls(self):
         return self.log.read_text(encoding="utf-8").splitlines()
 
     def test_current_pane(self):
-        self.assertEqual(self.herdr.current_pane(), SOURCE)
+        self.assertEqual(self.herdr_client.current_pane(), SOURCE)
 
     def test_create_pane_for_every_placement(self):
         expected = {
@@ -47,7 +47,7 @@ class ClientTest(unittest.TestCase):
         for placement, (pane_id, call) in expected.items():
             with self.subTest(placement=placement):
                 self.log.write_text("")
-                self.assertEqual(self.herdr.create_pane(SOURCE, placement, "⑂ my tab", "echo 'a b'"), pane_id)
+                self.assertEqual(self.herdr_client.create_pane(SOURCE, placement, "⑂ my tab", "echo 'a b'"), pane_id)
                 self.assertEqual(self.calls(), [
                     call,
                     f"pane rename {pane_id} ⑂ my tab",
@@ -56,28 +56,28 @@ class ClientTest(unittest.TestCase):
 
     def test_pane_without_a_directory_raises(self):
         self.current.write_text(CURRENT.replace('"cwd":"/work"', '"cwd":null'))
-        with self.assertRaises(HerdrError):
-            self.herdr.current_pane()
+        with self.assertRaises(HerdrClientError):
+            self.herdr_client.current_pane()
 
     def test_create_pane_without_a_new_pane_in_the_reply_raises(self):
         os.environ["STUB_MODE"] = "empty"
         for placement in Placement:
             with self.subTest(placement=placement):
-                with self.assertRaisesRegex(HerdrError, "new pane"):
-                    self.herdr.create_pane(SOURCE, placement, "title", "command")
+                with self.assertRaisesRegex(HerdrClientError, "new pane"):
+                    self.herdr_client.create_pane(SOURCE, placement, "title", "command")
 
     def test_failing_command_raises(self):
         os.environ["STUB_MODE"] = "fail"
-        with self.assertRaises(HerdrError):
-            self.herdr.current_pane()
+        with self.assertRaises(HerdrClientError):
+            self.herdr_client.current_pane()
 
     def test_unreadable_reply_raises(self):
         os.environ["STUB_MODE"] = "garbage"
-        with self.assertRaises(HerdrError):
-            self.herdr.current_pane()
+        with self.assertRaises(HerdrClientError):
+            self.herdr_client.current_pane()
 
     def test_notify_never_raises(self):
-        Herdr("/nonexistent/herdr").notify("title", "body")
+        HerdrClient("/nonexistent/herdr").notify("title", "body")
 
 
 if __name__ == "__main__":

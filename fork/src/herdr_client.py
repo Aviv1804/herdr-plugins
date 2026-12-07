@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Any
 
 
-class HerdrError(Exception):
+class HerdrClientError(Exception):
     """A herdr call failed or its reply was unreadable."""
 
 
@@ -40,7 +40,7 @@ class Pane:
     label: str | None = None
 
 
-class Herdr:
+class HerdrClient:
     def __init__(self, binary: str | None = None):
         """Create a client for the herdr command line.
 
@@ -56,14 +56,14 @@ class Herdr:
             The pane.
 
         Raises:
-            HerdrError: The call failed, or the pane has no directory.
+            HerdrClientError: The call failed, or the pane has no directory.
         """
         response = self._run_herdr("pane", "current")
         try:
             pane = response["result"]["pane"]
             session = pane.get("agent_session")
             if not pane.get("cwd"):
-                raise HerdrError("herdr did not report this pane's directory")
+                raise HerdrClientError("herdr did not report this pane's directory")
             return Pane(
                 pane_id=pane["pane_id"],
                 tab_id=pane["tab_id"],
@@ -73,7 +73,7 @@ class Herdr:
                 label=pane.get("label"),
             )
         except (KeyError, TypeError, AttributeError) as e:
-            raise HerdrError(f"unexpected reply from herdr pane current: {e!r}") from e
+            raise HerdrClientError(f"unexpected reply from herdr pane current: {e!r}") from e
 
     def create_pane(self, source: Pane, placement: Placement, new_title: str, launch_command: str) -> str:
         """Create a focused, titled pane in the source pane's directory and run a command in it.
@@ -88,7 +88,7 @@ class Herdr:
             The new pane's ID.
 
         Raises:
-            HerdrError: The call failed, or no new pane was reported.
+            HerdrClientError: The call failed, or no new pane was reported.
         """
         # A split reports the new pane as "pane"; a new tab or workspace as "root_pane".
         if placement in (Placement.RIGHT, Placement.DOWN):
@@ -101,7 +101,7 @@ class Herdr:
         try:
             new_pane_id = response["result"][pane_field]["pane_id"]
         except (KeyError, TypeError) as e:
-            raise HerdrError("herdr did not report the new pane") from e
+            raise HerdrClientError("herdr did not report the new pane") from e
         self._run_herdr("pane", "rename", new_pane_id, new_title)
         self._run_herdr("pane", "run", new_pane_id, launch_command)
         return new_pane_id
@@ -118,7 +118,7 @@ class Herdr:
         """
         try:
             self._run_herdr("notification", "show", title, "--body", body)
-        except HerdrError:
+        except HerdrClientError:
             pass
 
     def _run_herdr(self, *args: str) -> dict[str, Any]:
@@ -128,6 +128,6 @@ class Herdr:
             output = subprocess.run([self._binary, *args], capture_output=True, encoding="utf-8", check=True).stdout
             return json.loads(output) if output.strip() else {}
         except (OSError, subprocess.CalledProcessError) as e:
-            raise HerdrError(f"{name} failed: {e}") from e
+            raise HerdrClientError(f"{name} failed: {e}") from e
         except ValueError as e:
-            raise HerdrError(f"unreadable response from {name}") from e
+            raise HerdrClientError(f"unreadable response from {name}") from e

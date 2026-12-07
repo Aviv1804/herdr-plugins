@@ -4,14 +4,14 @@ import argparse
 import sys
 
 from fork_commands import ForkError, get_fork_command
-from herdr_client import Herdr, HerdrError, Pane, Placement
+from herdr_client import HerdrClient, HerdrClientError, Pane, Placement
 
 
-def parse_placement(args: list[str]) -> Placement:
+def parse_placement(argv: list[str]) -> Placement:
     """Read the placement from the command line.
 
     Args:
-        args: The arguments after the script name.
+        argv: The command line, including the script name.
 
     Returns:
         Where the fork should open.
@@ -19,26 +19,26 @@ def parse_placement(args: list[str]) -> Placement:
     Raises:
         SystemExit: The arguments are invalid, or help was asked for.
     """
-    parser = argparse.ArgumentParser(prog="fork.py", description="Fork the focused pane's agent session into a new pane.")
-    parser.add_argument("placement", choices=[p.value for p in Placement], help="where the fork opens")
-    return Placement(parser.parse_args(args).placement)
+    parser = argparse.ArgumentParser(description="Fork the focused pane's agent session into a new pane.")
+    parser.add_argument("placement", type=Placement, choices=list(Placement), help="where the fork opens")
+    return parser.parse_args(argv[1:]).placement
 
 
-def fork(herdr: Herdr, source: Pane, placement: Placement) -> None:
+def fork(herdr_client: HerdrClient, source: Pane, placement: Placement) -> None:
     """Fork the agent session of a pane into a new pane.
 
     Args:
-        herdr: The herdr client.
+        herdr_client: The herdr client.
         source: The pane to fork.
         placement: Where the fork opens.
 
     Raises:
         ForkError: The pane cannot be forked; nothing was created.
-        HerdrError: A herdr call failed.
+        HerdrClientError: A herdr call failed.
     """
     command = get_fork_command(source)  # every check passes before anything is created
     title = f"⑂ {source.label or ''}".strip()
-    herdr.create_pane(source, placement, new_title=title, launch_command=command)
+    herdr_client.create_pane(source, placement, new_title=title, launch_command=command)
 
 
 def main(argv: list[str]) -> int:
@@ -53,13 +53,13 @@ def main(argv: list[str]) -> int:
     Raises:
         SystemExit: The arguments are invalid, or help was asked for.
     """
-    placement = parse_placement(argv[1:])
-    herdr = Herdr()
+    placement = parse_placement(argv)
+    herdr_client = HerdrClient()
     try:
-        fork(herdr, herdr.current_pane(), placement)
-    except (ForkError, HerdrError) as e:
+        fork(herdr_client, herdr_client.current_pane(), placement)
+    except (ForkError, HerdrClientError) as e:
         print(f"fork.py: {e}", file=sys.stderr)
-        herdr.notify("Fork not started", str(e))
+        herdr_client.notify("Fork not started", str(e))
         return 1
     return 0
 
