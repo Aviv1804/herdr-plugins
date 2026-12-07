@@ -58,7 +58,7 @@ class Herdr:
         Raises:
             HerdrError: The call failed, or the pane has no directory.
         """
-        response = self._parse_json(self._run_herdr("pane", "current"))
+        response = self._run_herdr("pane", "current")
         try:
             pane = response["result"]["pane"]
             session = pane.get("agent_session")
@@ -97,7 +97,7 @@ class Herdr:
         else:
             command = [placement, "create"]
             pane_field = "root_pane"
-        response = self._parse_json(self._run_herdr(*command, "--cwd", source.cwd, "--focus"))
+        response = self._run_herdr(*command, "--cwd", source.cwd, "--focus")
         try:
             new_pane_id = response["result"][pane_field]["pane_id"]
         except (KeyError, TypeError) as e:
@@ -121,15 +121,13 @@ class Herdr:
         except HerdrError:
             pass
 
-    def _run_herdr(self, *args: str) -> str:
+    def _run_herdr(self, *args: str) -> dict[str, Any]:
+        """Run a herdr command and parse its response, which some commands leave empty."""
+        name = f"herdr {' '.join(args[:2])}"
         try:
-            return subprocess.run([self._binary, *args], capture_output=True, encoding="utf-8", check=True).stdout
+            output = subprocess.run([self._binary, *args], capture_output=True, encoding="utf-8", check=True).stdout
+            return json.loads(output) if output.strip() else {}
         except (OSError, subprocess.CalledProcessError) as e:
-            raise HerdrError(f"herdr {' '.join(args[:2])} failed: {e}") from e
-
-    @staticmethod
-    def _parse_json(output: str) -> dict[str, Any]:
-        try:
-            return json.loads(output)
+            raise HerdrError(f"{name} failed: {e}") from e
         except ValueError as e:
-            raise HerdrError(f"herdr's response is not JSON: {output[:100]!r}") from e
+            raise HerdrError(f"unreadable response from {name}") from e
