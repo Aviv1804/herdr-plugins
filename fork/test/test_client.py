@@ -9,12 +9,13 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src"))
 
-from herdr_client.client import Herdr, HerdrError, Pane, Target  # noqa: E402
+from herdr_client.client import AgentSession, Herdr, HerdrError, Pane, Placement  # noqa: E402
 
 STUB = str(HERE / "stub_herdr.py")
-SOURCE = Pane(id="w1:p2", tab_id="w1:t1", cwd="/work", agent="claude", session_id="sess-123")
+SOURCE = Pane(id="w1:p2", tab_id="w1:t1", cwd="/work", agent="claude",
+              agent_session=AgentSession(kind="id", value="sess-123"))
 CURRENT = ('{"result":{"pane":{"pane_id":"w1:p2","tab_id":"w1:t1","cwd":"/work",'
-           '"agent":"claude","agent_session":{"value":"sess-123"}}}}')
+           '"agent":"claude","agent_session":{"kind":"id","value":"sess-123"}}}}')
 
 
 class ClientTest(unittest.TestCase):
@@ -23,7 +24,7 @@ class ClientTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.log = Path(tmp.name) / "log"
         self.log.write_text("")
-        current = Path(tmp.name) / "current.json"
+        current = self.current = Path(tmp.name) / "current.json"
         current.write_text(CURRENT)
         env = mock.patch.dict(os.environ, STUB_LOG=str(self.log), STUB_CURRENT=str(current), STUB_MODE="")
         env.start()
@@ -36,17 +37,22 @@ class ClientTest(unittest.TestCase):
     def test_current_pane(self):
         self.assertEqual(self.herdr.current_pane(), SOURCE)
 
-    def test_open_pane_for_every_target(self):
+    def test_create_pane_for_every_placement(self):
         expected = {
-            Target.RIGHT: ("w1:p9", "pane split --pane w1:p2 --direction right --cwd /work --focus"),
-            Target.DOWN: ("w1:p9", "pane split --pane w1:p2 --direction down --cwd /work --focus"),
-            Target.TAB: ("w1:p9", "tab create --cwd /work --focus"),
-            Target.WORKSPACE: ("w9:p1", "workspace create --cwd /work --focus"),
+            Placement.RIGHT: ("w1:p9", "pane split --pane w1:p2 --direction right --cwd /work --focus"),
+            Placement.DOWN: ("w1:p9", "pane split --pane w1:p2 --direction down --cwd /work --focus"),
+            Placement.TAB: ("w1:p9", "tab create --cwd /work --focus"),
+            Placement.WORKSPACE: ("w9:p1", "workspace create --cwd /work --focus"),
         }
-        for target, (pane_id, call) in expected.items():
-            with self.subTest(target=target):
-                self.assertEqual(self.herdr.open_pane(target, SOURCE), pane_id)
+        for placement, (pane_id, call) in expected.items():
+            with self.subTest(placement=placement):
+                self.assertEqual(self.herdr.create_pane(placement, SOURCE), pane_id)
                 self.assertIn(call, self.calls())
+
+    def test_pane_without_a_directory_raises(self):
+        self.current.write_text(CURRENT.replace('"cwd":"/work"', '"cwd":null'))
+        with self.assertRaises(HerdrError):
+            self.herdr.current_pane()
 
     def test_tab_label(self):
         self.assertEqual(self.herdr.tab_label("w1:t1"), "my tab")

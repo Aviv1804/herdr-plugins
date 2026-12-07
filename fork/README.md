@@ -10,12 +10,12 @@ Fork the agent session in the focused [Herdr](https://herdr.dev) pane into a new
 
 ## Actions
 
-| Action | Opens the fork in | Suggested key |
-| --- | --- | --- |
-| `hazan.fork.fork-right` | a split to the right | `prefix+f` |
-| `hazan.fork.fork-down` | a split below | `prefix+shift+f` |
-| `hazan.fork.fork-tab` | a new tab | none |
-| `hazan.fork.fork-workspace` | a new workspace | none |
+| Action | Opens the fork in |
+| --- | --- |
+| `hazan.fork.fork-right` | a split to the right |
+| `hazan.fork.fork-down` | a split below |
+| `hazan.fork.fork-tab` | a new tab |
+| `hazan.fork.fork-workspace` | a new workspace |
 
 The fork starts in the same working directory, takes focus, and its pane is named `⑂ <source tab title>`. After the agent exits, the pane stays a normal shell.
 
@@ -23,8 +23,8 @@ Before forking, the plugin checks that the pane runs a supported agent and that 
 
 ## Requirements
 
-- Herdr 0.9.5 or newer. Herdr's plugin support on Windows is a preview.
-- Python 3.11 or newer, available as `python3` (standard library only). On Windows, install it with the [Python install manager](https://docs.python.org/3/using/windows.html).
+- Herdr 0.9.5 or newer.
+- Python 3.11 or newer.
 
 ## Install
 
@@ -40,7 +40,8 @@ herdr plugin install Aviv1804/herdr-plugins/fork --ref fork-v0.1.1 --yes
 
 ## Keys
 
-Herdr plugins can't ship keys, so add the ones you want to Herdr's `config.toml` (`~/.config/herdr/config.toml`, or `%APPDATA%\herdr\config.toml` on Windows):
+The plugin doesn't ship keys, so add the ones you want to Herdr's `config.toml`.
+For example:
 
 ```toml
 [[keys.command]]
@@ -56,7 +57,7 @@ command = "hazan.fork.fork-down"
 description = "fork this pane's agent session below"
 ```
 
-Pick other keys if you already use these, then run `herdr server reload-config`.
+Run `herdr server reload-config` to reload the new keybindings.
 
 ## Uninstall
 
