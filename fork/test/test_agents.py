@@ -17,13 +17,8 @@ def pane(agent, value="sess-123", kind="id"):
 
 
 class ForkCommandTest(unittest.TestCase):
-    def register(self, template):
-        patch = mock.patch.dict(agents.FORK_COMMANDS, {"other": template})
-        patch.start()
-        self.addCleanup(patch.stop)
-
     def test_claude(self):
-        self.assertEqual(fork_command(pane("claude")), ["claude", "--resume", "sess-123", "--fork-session"])
+        self.assertEqual(fork_command(pane("claude")), "claude --resume sess-123 --fork-session")
 
     def test_agents_without_a_fork_command_are_unsupported(self):
         for agent in (None, "some-other-agent"):
@@ -31,26 +26,20 @@ class ForkCommandTest(unittest.TestCase):
                 with self.assertRaises(UnsupportedAgent):
                     fork_command(pane(agent))
 
-    def test_an_agent_can_use_a_different_value(self):
-        self.register(["other", "fork", "{session_path}"])
-        self.assertEqual(fork_command(pane("other", "/s/1.json", "path")), ["other", "fork", "/s/1.json"])
+    def test_an_agent_builds_its_command_from_the_pane(self):
+        with mock.patch.dict(agents.FORK_COMMANDS, {"other": lambda p: f"other fork {p.cwd} {p.id}"}):
+            self.assertEqual(fork_command(pane("other", None)), "other fork /work w1:p2")
 
-    def test_an_agent_can_use_several_values(self):
-        self.register(["other", "--from={session_id}", "--dir", "{cwd}"])
-        self.assertEqual(fork_command(pane("other")), ["other", "--from=sess-123", "--dir", "/work"])
-
-    def test_an_agent_that_needs_no_session(self):
-        self.register(["other", "--fork-last"])
-        self.assertEqual(fork_command(pane("other", None)), ["other", "--fork-last"])
-
-    def test_a_missing_value_is_named(self):
+    def test_claude_needs_a_session_id(self):
         for value, kind in ((None, "id"), ("", "id"), ("/s/1.json", "path")):
             with self.subTest(value=value, kind=kind):
-                with self.assertRaisesRegex(MissingValue, "session_id"):
+                with self.assertRaises(MissingValue):
                     fork_command(pane("claude", value, kind))
 
-    def test_values_with_control_characters_are_refused(self):
-        # The command is typed into a shell, where quoting cannot contain these.
+    def test_the_session_id_cannot_run_shell_commands(self):
+        self.assertEqual(fork_command(pane("claude", "x; rm -rf ~")),
+                         "claude --resume 'x; rm -rf ~' --fork-session")
+        # Quoting cannot contain control characters in a command typed into a shell.
         for value in ("x\x03rm -rf ~", "x\nrm -rf ~"):
             with self.subTest(value=value):
                 with self.assertRaises(MissingValue):

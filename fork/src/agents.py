@@ -1,13 +1,13 @@
-"""The agents this plugin can fork, and the command that forks each one."""
-import string
+"""The agents this plugin can fork, and the command that forks each one.
+
+To add an agent, write a function that builds its command from the pane and list
+it in FORK_COMMANDS under the agent name herdr reports. The command is typed into
+a shell, so quote it (shlex.join).
+"""
+import shlex
+from collections.abc import Callable
 
 from herdr_client.client import Pane
-
-# Keyed by the agent name herdr reports. To add an agent, add a line. A command can use
-# any of {session_id}, {session_path} and {cwd}; see _values.
-FORK_COMMANDS = {
-    "claude": ["claude", "--resume", "{session_id}", "--fork-session"],
-}
 
 
 class ForkError(Exception):
@@ -22,41 +22,59 @@ class MissingValue(ForkError):
     """herdr did not report a usable value that the fork command needs."""
 
 
-def fork_command(pane: Pane) -> list[str]:
+def session_id(pane: Pane) -> str:
+    """Get the ID of the agent session in a pane.
+
+    Args:
+        pane: The pane.
+
+    Returns:
+        The session ID.
+
+    Raises:
+        MissingValue: herdr reports no session ID, or one with control characters.
+    """
+    session = pane.agent_session
+    # Quoting cannot contain control characters in a command typed into a shell.
+    if not session or session.kind != "id" or not session.value or not session.value.isprintable():
+        raise MissingValue(f"No usable session ID for this pane. Is the herdr {pane.agent} integration installed?")
+    return session.value
+
+
+def claude(pane: Pane) -> str:
+    """Build the command that forks a Claude Code session.
+
+    Args:
+        pane: The pane running Claude Code.
+
+    Returns:
+        The shell command.
+
+    Raises:
+        MissingValue: The pane has no usable session ID.
+    """
+    return shlex.join(["claude", "--resume", session_id(pane), "--fork-session"])
+
+
+FORK_COMMANDS: dict[str, Callable[[Pane], str]] = {
+    "claude": claude,
+}
+
+
+def fork_command(pane: Pane) -> str:
     """Build the command that forks the agent session in a pane.
 
     Args:
         pane: The pane to fork.
 
     Returns:
-        The command and its arguments.
+        The shell command.
 
     Raises:
         UnsupportedAgent: The pane runs no agent, or one without a fork command.
-        MissingValue: A value the command needs was not reported, or is unusable.
+        MissingValue: herdr did not report a value the command needs.
     """
-    template = FORK_COMMANDS.get(pane.agent)
-    if template is None:
+    build = FORK_COMMANDS.get(pane.agent)
+    if build is None:
         raise UnsupportedAgent("This pane is not running a forkable agent.")
-    values = _values(pane)
-    for name in _names(template):
-        # The command is typed into a shell, where quoting cannot contain control characters.
-        value = values.get(name)
-        if not value or not value.isprintable():
-            raise MissingValue(
-                f"No usable {name} for this {pane.agent} pane. Is the herdr integration for it installed?"
-            )
-    return [part.format_map(values) for part in template]
-
-
-def _values(pane: Pane) -> dict[str, str]:
-    """What a fork command can use, from what herdr reports about the pane."""
-    values = {"cwd": pane.cwd}
-    if pane.agent_session:
-        values[f"session_{pane.agent_session.kind}"] = pane.agent_session.value  # session_id or session_path
-    return values
-
-
-def _names(template: list[str]) -> list[str]:
-    """The {placeholders} in a command."""
-    return [name for part in template for _, name, _, _ in string.Formatter().parse(part) if name]
+    return build(pane)

@@ -57,9 +57,9 @@ class ClientTest(unittest.TestCase):
     def test_tab_label(self):
         self.assertEqual(self.herdr.tab_label("w1:t1"), "my tab")
 
-    def test_run_shell_quotes_arguments(self):
-        self.herdr.run("w1:p9", ["echo", "a b; rm -rf /"])
-        self.assertIn("pane run w1:p9 echo 'a b; rm -rf /'", self.calls())
+    def test_run_types_the_command_as_given(self):
+        self.herdr.run("w1:p9", "echo 'a b'")
+        self.assertIn("pane run w1:p9 echo 'a b'", self.calls())
 
     def test_failing_command_raises(self):
         os.environ["STUB_MODE"] = "fail"

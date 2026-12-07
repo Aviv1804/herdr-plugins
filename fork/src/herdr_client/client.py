@@ -1,7 +1,6 @@
 """Talk to herdr through its CLI, which is the plugin API."""
 import json
 import os
-import shlex
 import subprocess
 from dataclasses import dataclass
 from enum import StrEnum
@@ -110,17 +109,17 @@ class Herdr:
         except (KeyError, TypeError, AttributeError) as e:
             raise HerdrError(f"unexpected reply from herdr tab get: {e!r}") from e
 
-    def run(self, pane_id: str, argv: list[str]) -> None:
+    def run(self, pane_id: str, command: str) -> None:
         """Type a command into the pane's shell.
 
         Args:
             pane_id: The pane.
-            argv: The command and its arguments.
+            command: The shell command, already quoted.
 
         Raises:
             HerdrError: The call failed.
         """
-        self._call("pane", "run", pane_id, shlex.join(argv))
+        self._call("pane", "run", pane_id, command)
 
     def rename_pane(self, pane_id: str, label: str) -> None:
         """Set a pane's title.
