@@ -102,7 +102,7 @@ class HerdrClient:
             if placement is Placement.TAB:  # otherwise herdr uses the focused workspace
                 command += ["--workspace", source.workspace_id]
             pane_field = "root_pane"
-        response = self._run_herdr(*command, "--cwd", source.foreground_cwd or source.cwd, "--focus")
+        response = self._run_herdr(*command, "--cwd", self._agent_cwd(source), "--focus")
 
         try:
             new_pane_id = response["result"][pane_field]["pane_id"]
@@ -128,6 +128,24 @@ class HerdrClient:
             HerdrClientError: The call failed.
         """
         self._run_herdr("notification", "show", title, "--body", body)
+
+    def _agent_cwd(self, pane: Pane) -> str:
+        """Get the directory the pane's agent is running in, falling back to the pane's.
+
+        herdr on Windows reports no foreground_cwd, so ask for the agent process there.
+        """
+        if pane.foreground_cwd:
+            return pane.foreground_cwd
+        response = self._run_herdr("pane", "process-info", "--pane", pane.pane_id)
+        try:
+            info = response["result"]["process_info"]
+            for process in info["foreground_processes"]:
+                # The shell's own process directory can be stale, as in PowerShell after cd.
+                if process["pid"] != info["shell_pid"] and process.get("cwd"):
+                    return process["cwd"]
+        except (KeyError, TypeError, AttributeError) as e:
+            raise HerdrClientError("unexpected reply from herdr pane process-info") from e
+        return pane.cwd
 
     def _close_pane(self, pane_id: str) -> None:
         """Close a pane."""

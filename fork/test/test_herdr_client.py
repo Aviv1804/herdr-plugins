@@ -1,8 +1,10 @@
 """Tests for the Herdr client against a stub herdr binary."""
+import json
 import os
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -26,7 +28,7 @@ class ClientTest(unittest.TestCase):
         self.log.write_text("")
         current = self.current = Path(tmp.name) / "current.json"
         current.write_text(CURRENT)
-        env = mock.patch.dict(os.environ, STUB_LOG=str(self.log), STUB_CURRENT=str(current), STUB_MODE="", STUB_FAIL="")
+        env = mock.patch.dict(os.environ, STUB_LOG=str(self.log), STUB_CURRENT=str(current), STUB_MODE="", STUB_FAIL="", STUB_PROCESS_INFO="")
         env.start()
         self.addCleanup(env.stop)
         self.herdr_client = HerdrClient(STUB)
@@ -49,6 +51,7 @@ class ClientTest(unittest.TestCase):
                 self.log.write_text("")
                 self.assertEqual(self.herdr_client.create_pane(SOURCE, placement, "⑂ my tab", "echo 'a b'"), pane_id)
                 self.assertEqual(self.calls(), [
+                    "pane process-info --pane w1:p2",
                     call,
                     f"pane rename {pane_id} ⑂ my tab",
                     f"pane run {pane_id} echo 'a b'",
@@ -64,7 +67,8 @@ class ClientTest(unittest.TestCase):
         for placement in Placement:
             with self.subTest(placement=placement):
                 with self.assertRaisesRegex(HerdrClientError, "new pane"):
-                    self.herdr_client.create_pane(SOURCE, placement, "title", "command")
+                    self.herdr_client.create_pane(replace(SOURCE, foreground_cwd="/work"), placement,
+                                                  "title", "command")
 
     def test_a_failed_rename_or_run_closes_the_new_pane(self):
         for failing in ("pane rename", "pane run"):
@@ -91,6 +95,37 @@ class ClientTest(unittest.TestCase):
                 self.log.write_text("")
                 self.herdr_client.create_pane(source, placement, "title", "command")
                 self.assertIn("--cwd /work/tree --focus", self.calls()[0])
+
+    def process_info(self, *processes):
+        os.environ["STUB_PROCESS_INFO"] = json.dumps(
+            {"result": {"process_info": {"shell_pid": 1, "foreground_processes": list(processes)}}})
+
+    def split_call(self):
+        self.herdr_client.create_pane(SOURCE, Placement.RIGHT, "title", "command")
+        return next(c for c in self.calls() if c.startswith("pane split"))
+
+    def test_without_foreground_cwd_the_agent_process_gives_the_directory(self):
+        # herdr on Windows never reports foreground_cwd.
+        self.process_info({"pid": 2, "cwd": "/work/tree"})
+        self.assertIn("--cwd /work/tree --focus", self.split_call())
+
+    def test_the_shell_process_does_not_give_the_directory(self):
+        # PowerShell's process directory does not follow cd, so the pane's cwd is better.
+        for processes in ([{"pid": 1, "cwd": "/stale"}], [{"pid": 2}], []):
+            with self.subTest(processes=processes):
+                self.log.write_text("")
+                self.process_info(*processes)
+                self.assertIn("--cwd /work --focus", self.split_call())
+
+    def test_foreground_cwd_needs_no_process_info(self):
+        self.herdr_client.create_pane(replace(SOURCE, foreground_cwd="/fg"), Placement.RIGHT, "title", "command")
+        self.assertNotIn("pane process-info --pane w1:p2", self.calls())
+
+    def test_an_unexpected_process_info_reply_raises_before_creating_anything(self):
+        os.environ["STUB_PROCESS_INFO"] = '{"result":{}}'
+        with self.assertRaisesRegex(HerdrClientError, "process-info"):
+            self.herdr_client.create_pane(SOURCE, Placement.RIGHT, "title", "command")
+        self.assertEqual(self.calls(), ["pane process-info --pane w1:p2"])
 
     def test_failing_command_raises(self):
         os.environ["STUB_MODE"] = "fail"

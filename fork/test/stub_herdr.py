@@ -21,6 +21,10 @@ if key in os.environ.get("STUB_FAIL", "").split(","):
     sys.exit(1)
 if key == "pane current":
     sys.stdout.write(open(os.environ["STUB_CURRENT"], encoding="utf-8").read())
+elif key == "pane process-info":
+    # By default only the shell is in the foreground.
+    print(os.environ.get("STUB_PROCESS_INFO") or
+          '{"result":{"process_info":{"shell_pid":1,"foreground_processes":[{"pid":1,"cwd":"/shell"}]}}}')
 elif key == "pane split":
     print('{"result":{"pane":{"pane_id":"w1:p9"},"type":"pane_split"}}')
 elif key == "tab create":
