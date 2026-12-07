@@ -3,8 +3,8 @@
 import argparse
 import sys
 
-from agents import ForkError, fork_command
-from herdr_client.client import Herdr, HerdrError, Pane, Placement
+from fork_commands import ForkError, fork_command
+from herdr_client import Herdr, HerdrError, Pane, Placement
 
 
 def parse_placement(args: list[str]) -> Placement:
@@ -37,10 +37,8 @@ def fork(herdr: Herdr, source: Pane, placement: Placement) -> None:
         HerdrError: A herdr call failed.
     """
     command = fork_command(source)  # every check passes before anything is created
-    new = herdr.create_pane(placement, source)
-    title = herdr.tab_label(source.tab_id)
-    herdr.run(new, command)
-    herdr.rename_pane(new, f"⑂ {title}")
+    title = f"⑂ {herdr.tab_label(source.tab_id)}"
+    herdr.create_pane(source, placement, new_title=title, launch_command=command)
 
 
 def main(argv: list[str]) -> int:

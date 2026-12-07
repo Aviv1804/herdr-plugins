@@ -21,13 +21,17 @@ class Placement(StrEnum):
 
 @dataclass(frozen=True)
 class AgentSession:
+    """AgentSessionInfo in herdr's API schema."""
+
     kind: str  # "id" or "path"
     value: str
 
 
 @dataclass(frozen=True)
 class Pane:
-    id: str
+    """PaneInfo in herdr's API schema, limited to what the plugin reads."""
+
+    pane_id: str
     tab_id: str
     cwd: str
     agent: str | None
@@ -59,7 +63,7 @@ class Herdr:
             if not pane.get("cwd"):
                 raise HerdrError("herdr did not report this pane's directory")
             return Pane(
-                id=pane["pane_id"],
+                pane_id=pane["pane_id"],
                 tab_id=pane["tab_id"],
                 cwd=pane["cwd"],
                 agent=pane.get("agent"),
@@ -68,12 +72,14 @@ class Herdr:
         except (KeyError, TypeError, AttributeError) as e:
             raise HerdrError(f"unexpected reply from herdr pane current: {e!r}") from e
 
-    def create_pane(self, placement: Placement, source: Pane) -> str:
-        """Create a focused pane in the source pane's directory.
+    def create_pane(self, source: Pane, placement: Placement, new_title: str, launch_command: str) -> str:
+        """Create a focused, titled pane in the source pane's directory and run a command in it.
 
         Args:
-            placement: Where the pane opens.
             source: The pane to split, and whose directory to use.
+            placement: Where the pane opens.
+            new_title: The new pane's title.
+            launch_command: The shell command to type into it, already quoted.
 
         Returns:
             The new pane's ID.
@@ -82,13 +88,15 @@ class Herdr:
             HerdrError: The call failed, or no new pane was reported.
         """
         if placement in (Placement.RIGHT, Placement.DOWN):
-            command = ["pane", "split", "--pane", source.id, "--direction", placement]
+            command = ["pane", "split", "--pane", source.pane_id, "--direction", placement]
         else:
             command = [placement, "create"]
         reply = self._json(*command, "--cwd", source.cwd, "--focus")
-        new = next((p for p in self._pane_ids(reply) if p != source.id), None)
+        new = next((p for p in self._pane_ids(reply) if p != source.pane_id), None)
         if not new:
             raise HerdrError("herdr did not report the new pane")
+        self._call("pane", "run", new, launch_command)
+        self._call("pane", "rename", new, new_title)
         return new
 
     def tab_label(self, tab_id: str) -> str:
@@ -108,30 +116,6 @@ class Herdr:
             return reply["result"]["tab"].get("label") or ""
         except (KeyError, TypeError, AttributeError) as e:
             raise HerdrError(f"unexpected reply from herdr tab get: {e!r}") from e
-
-    def run(self, pane_id: str, command: str) -> None:
-        """Type a command into the pane's shell.
-
-        Args:
-            pane_id: The pane.
-            command: The shell command, already quoted.
-
-        Raises:
-            HerdrError: The call failed.
-        """
-        self._call("pane", "run", pane_id, command)
-
-    def rename_pane(self, pane_id: str, label: str) -> None:
-        """Set a pane's title.
-
-        Args:
-            pane_id: The pane.
-            label: The new title.
-
-        Raises:
-            HerdrError: The call failed.
-        """
-        self._call("pane", "rename", pane_id, label)
 
     def notify(self, title: str, body: str) -> None:
         """Show a notification.

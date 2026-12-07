@@ -9,10 +9,10 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src"))
 
-from herdr_client.client import AgentSession, Herdr, HerdrError, Pane, Placement  # noqa: E402
+from herdr_client import AgentSession, Herdr, HerdrError, Pane, Placement  # noqa: E402
 
 STUB = str(HERE / "stub_herdr.py")
-SOURCE = Pane(id="w1:p2", tab_id="w1:t1", cwd="/work", agent="claude",
+SOURCE = Pane(pane_id="w1:p2", tab_id="w1:t1", cwd="/work", agent="claude",
               agent_session=AgentSession(kind="id", value="sess-123"))
 CURRENT = ('{"result":{"pane":{"pane_id":"w1:p2","tab_id":"w1:t1","cwd":"/work",'
            '"agent":"claude","agent_session":{"kind":"id","value":"sess-123"}}}}')
@@ -46,8 +46,13 @@ class ClientTest(unittest.TestCase):
         }
         for placement, (pane_id, call) in expected.items():
             with self.subTest(placement=placement):
-                self.assertEqual(self.herdr.create_pane(placement, SOURCE), pane_id)
-                self.assertIn(call, self.calls())
+                self.log.write_text("")
+                self.assertEqual(self.herdr.create_pane(SOURCE, placement, "⑂ my tab", "echo 'a b'"), pane_id)
+                self.assertEqual(self.calls(), [
+                    call,
+                    f"pane run {pane_id} echo 'a b'",
+                    f"pane rename {pane_id} ⑂ my tab",
+                ])
 
     def test_pane_without_a_directory_raises(self):
         self.current.write_text(CURRENT.replace('"cwd":"/work"', '"cwd":null'))
@@ -56,10 +61,6 @@ class ClientTest(unittest.TestCase):
 
     def test_tab_label(self):
         self.assertEqual(self.herdr.tab_label("w1:t1"), "my tab")
-
-    def test_run_types_the_command_as_given(self):
-        self.herdr.run("w1:p9", "echo 'a b'")
-        self.assertIn("pane run w1:p9 echo 'a b'", self.calls())
 
     def test_failing_command_raises(self):
         os.environ["STUB_MODE"] = "fail"
