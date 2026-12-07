@@ -9,6 +9,9 @@ with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as log:
 
 if os.environ.get("STUB_MODE") == "fail":
     sys.exit(1)
+if os.environ.get("STUB_MODE") == "empty":
+    print('{"result":{}}')
+    sys.exit(0)
 if os.environ.get("STUB_MODE") == "garbage":
     print("not json")
     sys.exit(0)

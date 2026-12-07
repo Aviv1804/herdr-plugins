@@ -50,14 +50,21 @@ class ClientTest(unittest.TestCase):
                 self.assertEqual(self.herdr.create_pane(SOURCE, placement, "⑂ my tab", "echo 'a b'"), pane_id)
                 self.assertEqual(self.calls(), [
                     call,
-                    f"pane run {pane_id} echo 'a b'",
                     f"pane rename {pane_id} ⑂ my tab",
+                    f"pane run {pane_id} echo 'a b'",
                 ])
 
     def test_pane_without_a_directory_raises(self):
         self.current.write_text(CURRENT.replace('"cwd":"/work"', '"cwd":null'))
         with self.assertRaises(HerdrError):
             self.herdr.current_pane()
+
+    def test_create_pane_without_a_new_pane_in_the_reply_raises(self):
+        os.environ["STUB_MODE"] = "empty"
+        for placement in Placement:
+            with self.subTest(placement=placement):
+                with self.assertRaisesRegex(HerdrError, "new pane"):
+                    self.herdr.create_pane(SOURCE, placement, "title", "command")
 
     def test_failing_command_raises(self):
         os.environ["STUB_MODE"] = "fail"

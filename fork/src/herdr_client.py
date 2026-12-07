@@ -4,6 +4,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 
 class HerdrError(Exception):
@@ -23,7 +24,7 @@ class Placement(StrEnum):
 class AgentSession:
     """AgentSessionInfo in herdr's API schema."""
 
-    kind: str  # "id" or "path"
+    kind: str
     value: str
 
 
@@ -36,7 +37,7 @@ class Pane:
     cwd: str
     agent: str | None
     agent_session: AgentSession | None
-    label: str | None = None  # the name the user gave the pane
+    label: str | None = None
 
 
 class Herdr:
@@ -57,9 +58,9 @@ class Herdr:
         Raises:
             HerdrError: The call failed, or the pane has no directory.
         """
-        reply = self._json("pane", "current")
+        output = self._execute_herdr_json_command("pane", "current")
         try:
-            pane = reply["result"]["pane"]
+            pane = output["result"]["pane"]
             session = pane.get("agent_session")
             if not pane.get("cwd"):
                 raise HerdrError("herdr did not report this pane's directory")
@@ -89,17 +90,21 @@ class Herdr:
         Raises:
             HerdrError: The call failed, or no new pane was reported.
         """
+        # A split reports the new pane as "pane"; a new tab or workspace as "root_pane".
         if placement in (Placement.RIGHT, Placement.DOWN):
             command = ["pane", "split", "--pane", source.pane_id, "--direction", placement]
+            pane_field = "pane"
         else:
             command = [placement, "create"]
-        reply = self._json(*command, "--cwd", source.cwd, "--focus")
-        new = next((p for p in self._pane_ids(reply) if p != source.pane_id), None)
-        if not new:
-            raise HerdrError("herdr did not report the new pane")
-        self._call("pane", "run", new, launch_command)
-        self._call("pane", "rename", new, new_title)
-        return new
+            pane_field = "root_pane"
+        output = self._execute_herdr_json_command(*command, "--cwd", source.cwd, "--focus")
+        try:
+            new_pane_id = output["result"][pane_field]["pane_id"]
+        except (KeyError, TypeError) as e:
+            raise HerdrError("herdr did not report the new pane") from e
+        self._execute_herdr_command("pane", "rename", new_pane_id, new_title)
+        self._execute_herdr_command("pane", "run", new_pane_id, launch_command)
+        return new_pane_id
 
     def notify(self, title: str, body: str) -> None:
         """Show a notification.
@@ -112,29 +117,18 @@ class Herdr:
             Nothing: this is how failures get reported, so its own are ignored.
         """
         try:
-            self._call("notification", "show", title, "--body", body)
+            self._execute_herdr_command("notification", "show", title, "--body", body)
         except HerdrError:
             pass
 
-    def _call(self, *args: str) -> str:
+    def _execute_herdr_command(self, *args: str) -> str:
         try:
             return subprocess.run([self._binary, *args], capture_output=True, encoding="utf-8", check=True).stdout
         except (OSError, subprocess.CalledProcessError) as e:
             raise HerdrError(f"herdr {' '.join(args[:2])} failed: {e}") from e
 
-    def _json(self, *args: str):
+    def _execute_herdr_json_command(self, *args: str) -> dict[str, Any]:
         try:
-            return json.loads(self._call(*args))
+            return json.loads(self._execute_herdr_command(*args))
         except ValueError as e:
             raise HerdrError(f"unreadable reply from herdr {' '.join(args[:2])}") from e
-
-    @staticmethod
-    def _pane_ids(node):
-        """Every pane_id in a reply; create commands nest it differently."""
-        if isinstance(node, dict):
-            if isinstance(node.get("pane_id"), str):
-                yield node["pane_id"]
-            node = list(node.values())
-        if isinstance(node, list):
-            for child in node:
-                yield from Herdr._pane_ids(child)

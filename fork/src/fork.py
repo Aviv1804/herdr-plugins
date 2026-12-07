@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from fork_commands import ForkError, fork_command
+from fork_commands import ForkError, get_fork_command
 from herdr_client import Herdr, HerdrError, Pane, Placement
 
 
@@ -36,7 +36,7 @@ def fork(herdr: Herdr, source: Pane, placement: Placement) -> None:
         ForkError: The pane cannot be forked; nothing was created.
         HerdrError: A herdr call failed.
     """
-    command = fork_command(source)  # every check passes before anything is created
+    command = get_fork_command(source)  # every check passes before anything is created
     title = f"⑂ {source.label or ''}".strip()
     herdr.create_pane(source, placement, new_title=title, launch_command=command)
 

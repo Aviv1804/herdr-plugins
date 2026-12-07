@@ -7,7 +7,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import fork_commands  # noqa: E402
-from fork_commands import ForkError, fork_command  # noqa: E402
+from fork_commands import ForkError, get_fork_command  # noqa: E402
 from herdr_client import AgentSession, Pane  # noqa: E402
 
 
@@ -18,26 +18,26 @@ def pane(agent, value="sess-123", kind="id"):
 
 class ForkCommandTest(unittest.TestCase):
     def test_claude(self):
-        self.assertEqual(fork_command(pane("claude")), "claude --resume sess-123 --fork-session")
+        self.assertEqual(get_fork_command(pane("claude")), "claude --resume sess-123 --fork-session")
 
     def test_agents_without_a_fork_command_are_refused(self):
         for agent in (None, "some-other-agent"):
             with self.subTest(agent=agent):
                 with self.assertRaisesRegex(ForkError, "forkable"):
-                    fork_command(pane(agent))
+                    get_fork_command(pane(agent))
 
     def test_an_agent_builds_its_command_from_the_pane(self):
         with mock.patch.dict(fork_commands.FORK_COMMANDS, {"other": lambda p: f"other fork {p.cwd} {p.pane_id}"}):
-            self.assertEqual(fork_command(pane("other", None)), "other fork /work w1:p2")
+            self.assertEqual(get_fork_command(pane("other", None)), "other fork /work w1:p2")
 
     def test_claude_needs_a_session_id(self):
         for value, kind in ((None, "id"), ("/s/1.json", "path")):
             with self.subTest(value=value, kind=kind):
                 with self.assertRaisesRegex(ForkError, "Claude session ID"):
-                    fork_command(pane("claude", value, kind))
+                    get_fork_command(pane("claude", value, kind))
 
     def test_the_session_id_is_quoted_for_the_shell(self):
-        self.assertEqual(fork_command(pane("claude", "x; rm -rf ~")),
+        self.assertEqual(get_fork_command(pane("claude", "x; rm -rf ~")),
                          "claude --resume 'x; rm -rf ~' --fork-session")
 
 
