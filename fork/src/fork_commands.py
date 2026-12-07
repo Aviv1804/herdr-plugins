@@ -17,11 +17,6 @@ class ForkError(Exception):
     """The pane cannot be forked; the message is shown to the user."""
 
 
-FORK_COMMANDS: dict[str, BuildForkCommand] = {
-    "claude": lambda pane: build_claude_fork_command(pane),
-}
-
-
 def build_claude_fork_command(pane: Pane) -> str:
     """Build the command that forks a Claude Code session.
 
@@ -38,6 +33,11 @@ def build_claude_fork_command(pane: Pane) -> str:
     if session is None or session.kind != "id":
         raise ForkError("No Claude session ID for this pane. Is the herdr integration installed?")
     return shlex.join(["claude", "--resume", session.value, "--fork-session"])
+
+
+FORK_COMMANDS: dict[str, BuildForkCommand] = {
+    "claude": build_claude_fork_command,
+}
 
 
 def get_fork_command(pane: Pane) -> str:
