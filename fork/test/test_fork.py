@@ -24,6 +24,8 @@ class ForkTest(unittest.TestCase):
         env = dict(
             os.environ,
             HERDR_BIN_PATH=str(STUB),
+            # If the stub were bypassed, a real herdr must not reach a running server.
+            HERDR_SOCKET_PATH=str(self.tmp / "no-server.sock"),
             STUB_LOG=str(self.log),
             STUB_MODE=getattr(self, "mode", ""),
             STUB_CURRENT=str(getattr(self, "current", None) or HERE / "fixtures" / f"{fixture}.json"),

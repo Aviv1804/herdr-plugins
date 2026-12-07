@@ -28,7 +28,8 @@ class ClientTest(unittest.TestCase):
         self.log.write_text("")
         current = self.current = Path(tmp.name) / "current.json"
         current.write_text(CURRENT)
-        env = mock.patch.dict(os.environ, STUB_LOG=str(self.log), STUB_CURRENT=str(current), STUB_MODE="", STUB_FAIL="", STUB_PROCESS_INFO="")
+        # If the stub were bypassed, a real herdr must not reach a running server.
+        env = mock.patch.dict(os.environ, HERDR_SOCKET_PATH=str(Path(tmp.name) / "no-server.sock"), STUB_LOG=str(self.log), STUB_CURRENT=str(current), STUB_MODE="", STUB_FAIL="", STUB_PROCESS_INFO="")
         env.start()
         self.addCleanup(env.stop)
         self.herdr_client = HerdrClient(STUB)
