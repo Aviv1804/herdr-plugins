@@ -36,6 +36,8 @@ class Pane:
     cwd: str
     agent: str | None
     agent_session: AgentSession | None
+    label: str | None = None  # the name the user gave the pane
+    terminal_title_stripped: str | None = None  # set by the program running in it
 
 
 class Herdr:
@@ -68,6 +70,8 @@ class Herdr:
                 cwd=pane["cwd"],
                 agent=pane.get("agent"),
                 agent_session=AgentSession(session["kind"], session["value"]) if session else None,
+                label=pane.get("label"),
+                terminal_title_stripped=pane.get("terminal_title_stripped"),
             )
         except (KeyError, TypeError, AttributeError) as e:
             raise HerdrError(f"unexpected reply from herdr pane current: {e!r}") from e

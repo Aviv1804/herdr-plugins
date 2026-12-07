@@ -1,4 +1,5 @@
 """Behavior tests for fork.py against a stub herdr. No real herdr or claude needed."""
+import json
 import os
 import subprocess
 import sys
@@ -25,7 +26,7 @@ class ForkTest(unittest.TestCase):
             HERDR_BIN_PATH=str(STUB),
             STUB_LOG=str(self.log),
             STUB_MODE=getattr(self, "mode", ""),
-            STUB_CURRENT=str(HERE / "fixtures" / f"{fixture}.json"),
+            STUB_CURRENT=str(getattr(self, "current", None) or HERE / "fixtures" / f"{fixture}.json"),
         )
         return subprocess.run(
             [sys.executable, str(FORK), *args], env=env, capture_output=True, text=True
@@ -67,6 +68,28 @@ class ForkTest(unittest.TestCase):
         self.assertCalled("workspace create --cwd /work --focus")
         self.assertCalled("pane run w9:p1 claude --resume sess-123 --fork-session")
         self.assertCalled("pane rename w9:p1 ⑂ my tab")
+
+    # --- the new pane is named after the source pane
+    def title_of_fork(self, **pane_fields):
+        reply = json.loads((HERE / "fixtures" / "claude-pane.json").read_text(encoding="utf-8"))
+        reply["result"]["pane"].update(pane_fields)
+        self.current = self.tmp / "current.json"
+        self.current.write_text(json.dumps(reply), encoding="utf-8")
+        self.log.write_text("")
+        self.fork("claude-pane", "right")
+        return [c.removeprefix("pane rename w1:p9 ") for c in self.calls() if c.startswith("pane rename")]
+
+    def test_title_prefers_the_pane_name(self):
+        self.assertEqual(self.title_of_fork(label="api work", terminal_title_stripped="fix-login"), ["⑂ api work"])
+
+    def test_title_falls_back_to_the_terminal_title(self):
+        self.assertEqual(self.title_of_fork(label=None, terminal_title_stripped="fix-login"), ["⑂ fix-login"])
+
+    def test_title_falls_back_to_the_tab(self):
+        self.assertEqual(self.title_of_fork(), ["⑂ my tab"])
+
+    def test_forking_a_fork_keeps_one_marker(self):
+        self.assertEqual(self.title_of_fork(label="⑂ api work"), ["⑂ api work"])
 
     def test_a_session_value_cannot_run_shell_commands(self):
         self.fork("bad-session", "right")
