@@ -125,12 +125,12 @@ class HerdrClient:
             body: The details.
 
         Raises:
-            Nothing: this is how failures get reported, so its own are ignored.
+            HerdrClientError: The call failed.
         """
         self._run_herdr("notification", "show", title, "--body", body)
 
     def _close_pane(self, pane_id: str) -> None:
-        """Close a pane, ignoring failure so that the error which led here is the one reported."""
+        """Close a pane."""
         self._run_herdr("pane", "close", pane_id)
 
     def _run_herdr(self, *args: str) -> dict[str, Any]:

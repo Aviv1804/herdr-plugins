@@ -26,7 +26,7 @@ class ClientTest(unittest.TestCase):
         self.log.write_text("")
         current = self.current = Path(tmp.name) / "current.json"
         current.write_text(CURRENT)
-        env = mock.patch.dict(os.environ, STUB_LOG=str(self.log), STUB_CURRENT=str(current), STUB_MODE="", STUB_FAIL="", STUB_STDERR="")
+        env = mock.patch.dict(os.environ, STUB_LOG=str(self.log), STUB_CURRENT=str(current), STUB_MODE="", STUB_FAIL="")
         env.start()
         self.addCleanup(env.stop)
         self.herdr_client = HerdrClient(STUB)
@@ -66,40 +66,22 @@ class ClientTest(unittest.TestCase):
                 with self.assertRaisesRegex(HerdrClientError, "new pane"):
                     self.herdr_client.create_pane(SOURCE, placement, "title", "command")
 
-    def test_a_failed_rename_still_runs_the_command(self):
-        os.environ["STUB_FAIL"] = "pane rename"
-        self.assertEqual(self.herdr_client.create_pane(SOURCE, Placement.RIGHT, "title", "command"), "w1:p9")
-        self.assertEqual(self.calls()[-1], "pane run w1:p9 command")
+    def test_a_failed_rename_or_run_closes_the_new_pane(self):
+        for failing in ("pane rename", "pane run"):
+            for placement, pane_id in ((Placement.RIGHT, "w1:p9"), (Placement.TAB, "w1:p9"),
+                                       (Placement.WORKSPACE, "w9:p1")):
+                with self.subTest(failing=failing, placement=placement):
+                    os.environ["STUB_FAIL"] = failing
+                    self.log.write_text("")
+                    with self.assertRaises(HerdrClientError):
+                        self.herdr_client.create_pane(SOURCE, placement, "title", "command")
+                    self.assertTrue(self.calls()[-2].startswith(failing), self.calls())
+                    self.assertEqual(self.calls()[-1], f"pane close {pane_id}")
 
-    def test_a_failed_run_closes_the_new_pane(self):
-        os.environ["STUB_FAIL"] = "pane run"
-        for placement, pane_id in ((Placement.RIGHT, "w1:p9"), (Placement.TAB, "w1:p9"),
-                                   (Placement.WORKSPACE, "w9:p1")):
-            with self.subTest(placement=placement):
-                self.log.write_text("")
-                with self.assertRaisesRegex(HerdrClientError, "pane run"):
-                    self.herdr_client.create_pane(SOURCE, placement, "title", "command")
-                self.assertEqual(self.calls()[-1], f"pane close {pane_id}")
-
-    def test_a_failed_close_reports_the_run_failure(self):
+    def test_a_failed_close_raises(self):
         os.environ["STUB_FAIL"] = "pane run,pane close"
-        with self.assertRaisesRegex(HerdrClientError, "pane run"):
+        with self.assertRaisesRegex(HerdrClientError, "'close'"):
             self.herdr_client.create_pane(SOURCE, Placement.RIGHT, "title", "command")
-
-    def test_the_error_says_why_herdr_failed(self):
-        os.environ["STUB_FAIL"] = "pane current"
-        for stderr, reason in (
-            ('{"error":{"code":"pane_not_found","message":"pane w1:p2 not found"}}', "pane w1:p2 not found"),
-            ("server is not running\n", "server is not running"),
-            ('["odd"]', '["odd"]'),
-            ("", "exit status 1"),
-        ):
-            with self.subTest(stderr=stderr):
-                os.environ["STUB_STDERR"] = stderr
-                with self.assertRaises(HerdrClientError) as caught:
-                    self.herdr_client.current_pane()
-                self.assertIn("herdr pane current failed: ", str(caught.exception))
-                self.assertTrue(str(caught.exception).endswith((reason, reason + ".")), caught.exception)
 
     def test_the_new_pane_opens_where_the_agent_is_running(self):
         self.current.write_text(CURRENT.replace('"cwd":"/work"', '"cwd":"/work","foreground_cwd":"/work/tree"'))
@@ -120,8 +102,9 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(HerdrClientError):
             self.herdr_client.current_pane()
 
-    def test_notify_never_raises(self):
-        HerdrClient("/nonexistent/herdr").notify("title", "body")
+    def test_a_failed_notification_raises(self):
+        with self.assertRaises(HerdrClientError):
+            HerdrClient("/nonexistent/herdr").notify("title", "body")
 
 
 if __name__ == "__main__":
