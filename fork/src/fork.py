@@ -11,7 +11,7 @@ def parse_placement(args: list[str]) -> Placement:
     """Read the placement from the command line.
 
     Args:
-        args: The command line arguments, without the script name.
+        args: The command line arguments.
 
     Returns:
         Where the fork should open.
@@ -45,13 +45,10 @@ def main(args: list[str]) -> int:
     """Fork the focused pane, showing a notification if that fails.
 
     Args:
-        args: The command line arguments, without the script name.
+        args: The command line arguments.
 
     Returns:
         The exit status.
-
-    Raises:
-        SystemExit: The arguments are invalid, or help was asked for.
     """
     placement = parse_placement(args)
     herdr_client = HerdrClient()
