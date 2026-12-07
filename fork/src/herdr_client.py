@@ -58,9 +58,9 @@ class Herdr:
         Raises:
             HerdrError: The call failed, or the pane has no directory.
         """
-        output = self._execute_herdr_json_command("pane", "current")
+        response = self._parse_json(self._run_herdr("pane", "current"))
         try:
-            pane = output["result"]["pane"]
+            pane = response["result"]["pane"]
             session = pane.get("agent_session")
             if not pane.get("cwd"):
                 raise HerdrError("herdr did not report this pane's directory")
@@ -97,13 +97,13 @@ class Herdr:
         else:
             command = [placement, "create"]
             pane_field = "root_pane"
-        output = self._execute_herdr_json_command(*command, "--cwd", source.cwd, "--focus")
+        response = self._parse_json(self._run_herdr(*command, "--cwd", source.cwd, "--focus"))
         try:
-            new_pane_id = output["result"][pane_field]["pane_id"]
+            new_pane_id = response["result"][pane_field]["pane_id"]
         except (KeyError, TypeError) as e:
             raise HerdrError("herdr did not report the new pane") from e
-        self._execute_herdr_command("pane", "rename", new_pane_id, new_title)
-        self._execute_herdr_command("pane", "run", new_pane_id, launch_command)
+        self._run_herdr("pane", "rename", new_pane_id, new_title)
+        self._run_herdr("pane", "run", new_pane_id, launch_command)
         return new_pane_id
 
     def notify(self, title: str, body: str) -> None:
@@ -117,18 +117,19 @@ class Herdr:
             Nothing: this is how failures get reported, so its own are ignored.
         """
         try:
-            self._execute_herdr_command("notification", "show", title, "--body", body)
+            self._run_herdr("notification", "show", title, "--body", body)
         except HerdrError:
             pass
 
-    def _execute_herdr_command(self, *args: str) -> str:
+    def _run_herdr(self, *args: str) -> str:
         try:
             return subprocess.run([self._binary, *args], capture_output=True, encoding="utf-8", check=True).stdout
         except (OSError, subprocess.CalledProcessError) as e:
             raise HerdrError(f"herdr {' '.join(args[:2])} failed: {e}") from e
 
-    def _execute_herdr_json_command(self, *args: str) -> dict[str, Any]:
+    @staticmethod
+    def _parse_json(output: str) -> dict[str, Any]:
         try:
-            return json.loads(self._execute_herdr_command(*args))
+            return json.loads(output)
         except ValueError as e:
-            raise HerdrError(f"unreadable reply from herdr {' '.join(args[:2])}") from e
+            raise HerdrError(f"herdr's response is not JSON: {output[:100]!r}") from e
