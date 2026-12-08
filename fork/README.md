@@ -6,7 +6,7 @@ Fork the agent session in the focused [Herdr](https://herdr.dev) pane into a new
 
 | Agent | Needs |
 | --- | --- |
-| Claude Code | Herdr's Claude integration (`herdr integration`), which supplies the session ID |
+| Claude Code | Herdr's Claude integration (`herdr integration install claude`), which supplies the session ID |
 
 ## Actions
 
@@ -19,7 +19,14 @@ Fork the agent session in the focused [Herdr](https://herdr.dev) pane into a new
 
 The fork starts in the directory the agent is running in, takes focus, and its pane is named `⑂` followed by the name of the pane you forked, if it has one. After the agent exits, the pane stays a normal shell.
 
-Before forking, the plugin checks that the pane runs a supported agent and that Herdr reports what its fork command needs. If a check fails, it shows a notification and creates nothing.
+Before forking, the plugin checks that the pane runs a supported agent, that Herdr reports what its fork command needs, and that the session has a message to fork. If a check fails, nothing is created. If a check or a Herdr call fails, a notification says why, and the same message goes to the plugin log (`herdr plugin log list --plugin hazan.fork`).
+
+Herdr's pop-up notifications are off by default. To see them, add this to `config.toml` and run `herdr server reload-config`:
+
+```toml
+[ui.toast]
+delivery = "herdr"
+```
 
 ## Requirements
 

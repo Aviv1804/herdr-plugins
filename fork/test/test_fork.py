@@ -19,6 +19,8 @@ class ForkTest(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.log = self.tmp / "log"
         self.log.write_text("")
+        (self.tmp / "claude" / "projects" / "-work").mkdir(parents=True)
+        (self.tmp / "claude" / "projects" / "-work" / "0f8fad5b-d9cb-469f-a165-70867728950e.jsonl").write_text("{}\n")
 
     def fork(self, fixture, *args):
         env = dict(
@@ -26,6 +28,7 @@ class ForkTest(unittest.TestCase):
             HERDR_BIN_PATH=str(STUB),
             # If the stub were bypassed, a real herdr must not reach a running server.
             HERDR_SOCKET_PATH=str(self.tmp / "no-server.sock"),
+            CLAUDE_CONFIG_DIR=str(self.tmp / "claude"),
             STUB_LOG=str(self.log),
             STUB_MODE=getattr(self, "mode", ""),
             STUB_CURRENT=str(getattr(self, "current", None) or HERE / "fixtures" / f"{fixture}.json"),
@@ -50,25 +53,25 @@ class ForkTest(unittest.TestCase):
         r = self.fork("claude-pane", "right")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertCalled("pane split --pane w1:p2 --direction right --cwd /work --focus")
-        self.assertCalled("pane run w1:p9 claude --resume sess-123 --fork-session")
+        self.assertCalled("pane run w1:p9 claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e --fork-session")
         self.assertCalled("pane rename w1:p9 ⑂")
 
     def test_down(self):
         self.fork("claude-pane", "down")
         self.assertCalled("pane split --pane w1:p2 --direction down --cwd /work --focus")
-        self.assertCalled("pane run w1:p9 claude --resume sess-123 --fork-session")
+        self.assertCalled("pane run w1:p9 claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e --fork-session")
         self.assertCalled("pane rename w1:p9 ⑂")
 
     def test_tab(self):
         self.fork("claude-pane", "tab")
         self.assertCalled("tab create --workspace w1 --cwd /work --focus")
-        self.assertCalled("pane run w1:p9 claude --resume sess-123 --fork-session")
+        self.assertCalled("pane run w1:p9 claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e --fork-session")
         self.assertCalled("pane rename w1:p9 ⑂")
 
     def test_workspace(self):
         self.fork("claude-pane", "workspace")
         self.assertCalled("workspace create --cwd /work --focus")
-        self.assertCalled("pane run w9:p1 claude --resume sess-123 --fork-session")
+        self.assertCalled("pane run w9:p1 claude --resume 0f8fad5b-d9cb-469f-a165-70867728950e --fork-session")
         self.assertCalled("pane rename w9:p1 ⑂")
 
     # --- the new pane is named after the source pane
@@ -98,8 +101,18 @@ class ForkTest(unittest.TestCase):
     # --- refusals: notify, exit non-zero, create nothing
     def assertRefused(self, r):
         self.assertNotEqual(r.returncode, 0)
-        self.assertTrue(any(c.startswith("notification show") for c in self.calls()))
+        self.assertTrue(any(c.startswith("notification show Fork not started --body ") for c in self.calls()),
+                        self.calls())
         self.assertNothingCreated()
+
+    def test_the_notification_gives_the_reason(self):
+        self.fork("shell-pane", "right")
+        self.assertCalled("notification show Fork not started --body This pane is not running an agent.")
+
+    def test_refuses_a_session_without_messages(self):
+        (self.tmp / "claude" / "projects" / "-work" / "0f8fad5b-d9cb-469f-a165-70867728950e.jsonl").unlink()
+        self.assertRefused(self.fork("claude-pane", "right"))
+        self.assertTrue(any("no messages yet" in c for c in self.calls()))
 
     def test_refuses_unsupported_pane(self):
         self.assertRefused(self.fork("shell-pane", "right"))

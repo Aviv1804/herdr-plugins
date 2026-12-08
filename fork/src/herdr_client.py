@@ -24,8 +24,51 @@ class Placement(StrEnum):
 class AgentSession:
     """AgentSessionInfo in herdr's API schema."""
 
-    kind: str
-    value: str
+    agent: str | None
+    kind: str | None
+    value: str | None
+    source: str | None
+
+    @classmethod
+    def from_json(cls, session: Any) -> "AgentSession | None":
+        """Read an AgentSessionInfo object as it is, or None if it is not an object.
+
+        Args:
+            session: The agent_session value of a PaneInfo reply.
+        """
+        if not isinstance(session, dict):
+            return None
+        return cls(agent=session.get("agent"), kind=session.get("kind"), value=session.get("value"),
+                   source=session.get("source"))
+
+
+@dataclass(frozen=True)
+class AgentInfo:
+    """The agent fields of PaneInfo in herdr's API schema."""
+
+    agent: str
+    status: str | None
+    session: AgentSession | None
+    display_agent: str | None = None
+
+    @classmethod
+    def from_pane_json(cls, pane: dict[str, Any]) -> "AgentInfo | None":
+        """Read the agent fields of a PaneInfo reply as they are, or None if there is no agent.
+
+        Whether they allow a fork is for the caller to decide, so nothing here fails.
+
+        Args:
+            pane: The PaneInfo object.
+        """
+        agent = pane.get("agent")
+        if not isinstance(agent, str) or not agent:
+            return None
+        return cls(
+            agent=agent,
+            status=pane.get("agent_status"),
+            session=AgentSession.from_json(pane.get("agent_session")),
+            display_agent=pane.get("display_agent"),
+        )
 
 
 @dataclass(frozen=True)
@@ -36,8 +79,8 @@ class Pane:
     tab_id: str
     workspace_id: str
     cwd: str
-    agent: str | None
-    agent_session: AgentSession | None
+    agent: AgentInfo | None
+    """None when herdr reports no agent in the pane."""
     label: str | None = None
     foreground_cwd: str | None = None
 
@@ -63,7 +106,6 @@ class HerdrClient:
         response = self._run_herdr("pane", "current")
         try:
             pane = response["result"]["pane"]
-            session = pane.get("agent_session")
             if not pane.get("cwd"):
                 raise HerdrClientError("herdr did not report this pane's directory")
             return Pane(
@@ -71,8 +113,7 @@ class HerdrClient:
                 tab_id=pane["tab_id"],
                 workspace_id=pane["workspace_id"],
                 cwd=pane["cwd"],
-                agent=pane.get("agent"),
-                agent_session=AgentSession(session["kind"], session["value"]) if session else None,
+                agent=AgentInfo.from_pane_json(pane),
                 label=pane.get("label"),
                 foreground_cwd=pane.get("foreground_cwd"),
             )

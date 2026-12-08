@@ -11,13 +11,15 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "src"))
 
-from herdr_client import AgentSession, HerdrClient, HerdrClientError, Pane, Placement  # noqa: E402
+from herdr_client import AgentInfo, AgentSession, HerdrClient, HerdrClientError, Pane, Placement  # noqa: E402
 
 STUB = str(HERE / ("stub_herdr.cmd" if os.name == "nt" else "stub_herdr.py"))
-SOURCE = Pane(pane_id="w1:p2", tab_id="w1:t1", workspace_id="w1", cwd="/work", agent="claude",
-              agent_session=AgentSession(kind="id", value="sess-123"))
+SESSION = AgentSession(agent="claude", kind="id", value="0f8fad5b-d9cb-469f-a165-70867728950e", source="herdr:claude")
+SOURCE = Pane(pane_id="w1:p2", tab_id="w1:t1", workspace_id="w1", cwd="/work",
+              agent=AgentInfo(agent="claude", status="working", session=SESSION, display_agent="Claude Code"))
 CURRENT = ('{"result":{"pane":{"pane_id":"w1:p2","tab_id":"w1:t1","workspace_id":"w1","cwd":"/work",'
-           '"agent":"claude","agent_session":{"kind":"id","value":"sess-123"}}}}')
+           '"agent":"claude","agent_status":"working","display_agent":"Claude Code",'
+           '"agent_session":{"agent":"claude","kind":"id","value":"0f8fad5b-d9cb-469f-a165-70867728950e","source":"herdr:claude"}}}}')
 
 
 class ClientTest(unittest.TestCase):
@@ -57,6 +59,35 @@ class ClientTest(unittest.TestCase):
                     f"pane rename {pane_id} ⑂ my tab",
                     f"pane run {pane_id} echo 'a b'",
                 ])
+
+    def test_a_pane_without_an_agent_is_read(self):
+        self.current.write_text(CURRENT.replace('"agent":"claude","agent_status"', '"agent":null,"agent_status"'))
+        self.assertIsNone(self.herdr_client.current_pane().agent)
+
+    def test_an_agent_without_a_session_is_read(self):
+        session = '{"agent":"claude","kind":"id","value":"%s","source":"herdr:claude"}' % SESSION.value
+        self.assertIn(session, CURRENT)
+        self.current.write_text(CURRENT.replace(session, "null"))
+        self.assertEqual(self.herdr_client.current_pane().agent,
+                         AgentInfo(agent="claude", status="working", session=None, display_agent="Claude Code"))
+
+    def test_missing_or_odd_agent_fields_do_not_fail(self):
+        # Whether the agent can be forked is decided by the caller, not while reading the pane.
+        cases = {
+            "no agent fields": (CURRENT[:CURRENT.index(',"agent":"claude"')] + "}}}",
+                                None),
+            "an agent that is not a name": (CURRENT.replace('"agent":"claude","agent_status"', '"agent":7,"agent_status"'),
+                                            None),
+            "session without source": (CURRENT.replace(',"source":"herdr:claude"', ""),
+                                       replace(SOURCE.agent, session=replace(SESSION, source=None))),
+            "session that is not an object": (CURRENT.replace(
+                '"agent_session":{"agent":"claude","kind":"id","value":"%s","source":"herdr:claude"}' % SESSION.value,
+                '"agent_session":["x"]'), replace(SOURCE.agent, session=None)),
+        }
+        for name, (reply, agent) in cases.items():
+            with self.subTest(name):
+                self.current.write_text(reply)
+                self.assertEqual(self.herdr_client.current_pane().agent, agent)
 
     def test_pane_without_a_directory_raises(self):
         self.current.write_text(CURRENT.replace('"cwd":"/work"', '"cwd":null'))

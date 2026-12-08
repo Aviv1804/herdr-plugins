@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from fork_commands import ForkError, get_fork_command
+from fork_commands import NotForkableError, get_fork_command
 from herdr_client import HerdrClient, HerdrClientError, Pane, Placement
 
 
@@ -33,12 +33,14 @@ def fork(herdr_client: HerdrClient, source: Pane, placement: Placement) -> None:
         placement: Where the fork opens.
 
     Raises:
-        ForkError: The pane cannot be forked; nothing was created.
-        HerdrClientError: A herdr call failed.
+        NotForkableError: The pane cannot be forked; nothing was created.
+        HerdrClientError: Herdr client failure.
     """
-    command = get_fork_command(source)
+    if source.agent is None:
+        raise NotForkableError("This pane is not running an agent.")
+    fork_command = get_fork_command(source.agent)
     new_title = f"⑂ {source.label or ''}".strip()
-    herdr_client.create_pane(source, placement, new_title=new_title, launch_command=command)
+    herdr_client.create_pane(source, placement, new_title=new_title, launch_command=fork_command)
 
 
 def main(args: list[str]) -> int:
@@ -55,7 +57,7 @@ def main(args: list[str]) -> int:
 
     try:
         fork(herdr_client, herdr_client.current_pane(), placement)
-    except (ForkError, HerdrClientError) as e:
+    except (NotForkableError, HerdrClientError) as e:
         print(f"fork.py: {e}", file=sys.stderr)
         herdr_client.notify("Fork not started", str(e))
         return 1
