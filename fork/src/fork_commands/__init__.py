@@ -4,8 +4,9 @@ from collections.abc import Callable
 from herdr_client import AgentInfo
 
 from . import claude
-from .exceptions import NotForkableError
+from .exceptions import NotForkableError, UnsupportedAgentError
 
+__all__ = ["FORK_COMMANDS", "NotForkableError", "get_fork_command"]
 
 FORK_COMMANDS: dict[str, Callable[[AgentInfo], str]] = {
     "claude": claude.fork_command,
@@ -22,9 +23,10 @@ def get_fork_command(agent: AgentInfo) -> str:
         The shell command.
 
     Raises:
-        NotForkableError: The agent cannot be forked, or its command cannot be built.
+        UnsupportedAgentError: The agent has no fork command.
+        NotForkableError: The agent's own checks refuse the fork.
     """
     build = FORK_COMMANDS.get(agent.agent)
     if build is None:
-        raise NotForkableError(f"Forking {agent.display_agent or agent.agent} is not supported.")
+        raise UnsupportedAgentError(agent.agent)
     return build(agent)

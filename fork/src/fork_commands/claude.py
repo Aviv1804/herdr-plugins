@@ -3,10 +3,11 @@ import os
 import re
 from pathlib import Path
 
-from herdr_client import AgentInfo
+from herdr_client import AgentInfo, AgentSessionRefKind
 
-from .exceptions import NotForkableError
+from .exceptions import EmptySessionError, InvalidSessionIdError, NoSessionError
 
+AGENT = "Claude"
 UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
@@ -20,17 +21,17 @@ def fork_command(agent: AgentInfo) -> str:
         The shell command.
 
     Raises:
-        NotForkableError: The pane has no usable session ID, or the session has no messages to fork.
+        NoSessionError: herdr reports no Claude session ID.
+        InvalidSessionIdError: The session ID is not a UUID.
+        EmptySessionError: The session has no messages to fork.
     """
-    session = agent.session
-    # A session left by another agent, or reported without an ID, cannot be resumed by claude.
-    if session is None or session.agent != "claude" or session.kind != "id" or session.value is None:
-        raise NotForkableError("No Claude session ID for this pane. Is the herdr integration installed?")
-    # A UUID is also one plain word in sh, PowerShell and cmd, so it is typed unquoted.
+    session = agent.agent_session
+    if session is None or session.agent != "claude" or session.kind is not AgentSessionRefKind.ID:
+        raise NoSessionError(AGENT)
     if not UUID.fullmatch(session.value):
-        raise NotForkableError("This pane's Claude session ID is not a UUID.")
+        raise InvalidSessionIdError(AGENT, session.value, expected="a UUID")
     if not _has_transcript(session.value):
-        raise NotForkableError("This Claude session has no messages yet. Send one, then fork.")
+        raise EmptySessionError(AGENT, session.value)
     return f"claude --resume {session.value} --fork-session"
 
 

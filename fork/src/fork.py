@@ -4,6 +4,7 @@ import argparse
 import sys
 
 from fork_commands import NotForkableError, get_fork_command
+from fork_commands.exceptions import NoAgentError
 from herdr_client import HerdrClient, HerdrClientError, Pane, Placement
 
 
@@ -24,7 +25,7 @@ def parse_placement(args: list[str]) -> Placement:
     return parser.parse_args(args).placement
 
 
-def fork(herdr_client: HerdrClient, source: Pane, placement: Placement) -> None:
+def fork(herdr_client: HerdrClient, source: Pane, placement: Placement):
     """Fork the agent session of a pane into a new pane.
 
     Args:
@@ -37,10 +38,11 @@ def fork(herdr_client: HerdrClient, source: Pane, placement: Placement) -> None:
         HerdrClientError: Herdr client failure.
     """
     if source.agent is None:
-        raise NotForkableError("This pane is not running an agent.")
+        raise NoAgentError
     fork_command = get_fork_command(source.agent)
     new_title = f"⑂ {source.label or ''}".strip()
-    herdr_client.create_pane(source, placement, new_title=new_title, launch_command=fork_command)
+    cwd = herdr_client.get_foreground_cwd(source)
+    herdr_client.create_pane(source, placement, cwd=cwd, new_title=new_title, launch_command=fork_command)
 
 
 def main(args: list[str]) -> int:
@@ -56,9 +58,9 @@ def main(args: list[str]) -> int:
     herdr_client = HerdrClient()
 
     try:
-        fork(herdr_client, herdr_client.current_pane(), placement)
+        fork(herdr_client, herdr_client.get_current_pane(), placement)
     except (NotForkableError, HerdrClientError) as e:
-        print(f"fork.py: {e}", file=sys.stderr)
+        sys.stderr.write(f"fork.py: {e}\n")
         herdr_client.notify("Fork not started", str(e))
         return 1
     return 0
