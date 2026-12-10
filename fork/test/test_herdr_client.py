@@ -196,6 +196,7 @@ def test_a_herdr_error_gives_its_code_and_message(herdr_client: HerdrClient, mon
     assert str(e) == "herdr pane current failed: pane not found"
 
 
+@pytest.mark.usefixtures("empty_sandbox")
 def test_without_a_herdr_server_the_error_says_so(herdr_client: HerdrClient):
     with pytest.raises(HerdrCommandError, match="no herdr server is running") as caught:
         herdr_client.get_current_pane()

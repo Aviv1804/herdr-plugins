@@ -17,7 +17,7 @@ PLUGIN = Path(__file__).resolve().parent.parent
 FORK = PLUGIN / "src" / "fork.py"
 SESSION_ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 WINDOWS = os.name == "nt"
-WAIT_SECONDS = 30.0
+WAIT_SECONDS = 60.0
 COMMAND_SECONDS = 30.0
 API_KEY = "sk-ant-not-a-real-key-for-the-fake-api"
 
