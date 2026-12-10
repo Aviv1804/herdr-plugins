@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Fork: fork the focused pane's agent session into a new pane."""
 import argparse
 import sys
