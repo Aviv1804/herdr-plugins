@@ -1,142 +1,117 @@
-"""Behavior tests for fork.py against a stub herdr. No real herdr or claude needed."""
-import json
-import os
+"""Tests of the whole plugin, in a real Herdr with a fake claude."""
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
+from conftest import HerdrProxy, Reply
+from sandbox import FORK, SESSION_ID, Sandbox, wait_for
 
-HERE = Path(__file__).resolve().parent
-FORK = HERE.parent / "src" / "fork.py"
-STUB = HERE / ("stub_herdr.cmd" if os.name == "nt" else "stub_herdr.py")
-SESSION_ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 USAGE_ERROR = 2
+FORK_ARGS = ["--resume", SESSION_ID, "--fork-session"]
 
 
-class ForkRunner:
-    """Runs fork.py against the stub herdr and reads back the calls it made."""
-
-    def __init__(self, tmp: Path):
-        self.tmp = tmp
-        self.mode = ""
-        self.log = tmp / "log"
-        self.log.write_text("")
-        self.transcript = tmp / "claude" / "projects" / "-work" / f"{SESSION_ID}.jsonl"
-        self.transcript.parent.mkdir(parents=True)
-        self.transcript.write_text("{}\n")
-
-    def fork(self, fixture: str, *args: str) -> subprocess.CompletedProcess[str]:
-        return self._run(HERE / "fixtures" / f"{fixture}.json", *args)
-
-    def fork_claude_pane_with(self, *args: str, **pane_fields: object) -> subprocess.CompletedProcess[str]:
-        """Fork the claude-pane fixture with some of its pane fields changed."""
-        reply = json.loads((HERE / "fixtures" / "claude-pane.json").read_text(encoding="utf-8"))
-        reply["result"]["pane"].update(pane_fields)
-        current = self.tmp / "current.json"
-        current.write_text(json.dumps(reply), encoding="utf-8")
-        return self._run(current, *args)
-
-    def calls(self) -> list[str]:
-        return self.log.read_text(encoding="utf-8").splitlines()
-
-    def _run(self, current: Path, *args: str) -> subprocess.CompletedProcess[str]:
-        env = dict(
-            os.environ,
-            HERDR_BIN_PATH=str(STUB),
-            # If the stub were bypassed, a real herdr must not reach a running server.
-            HERDR_SOCKET_PATH=str(self.tmp / "no-server.sock"),
-            CLAUDE_CONFIG_DIR=str(self.tmp / "claude"),
-            STUB_LOG=str(self.log),
-            STUB_MODE=self.mode,
-            STUB_CURRENT=str(current),
-        )
-        # This Python running fork.py, with an argument list and no shell.
-        return subprocess.run(  # noqa: S603
-            [sys.executable, str(FORK), *args], env=env, capture_output=True, text=True, check=False,
-        )
+def run_fork(sandbox: Sandbox, proxy: HerdrProxy, pane: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run fork.py on a pane directly, recording the herdr commands it runs."""
+    env = sandbox.env | {"HERDR_BIN_PATH": str(proxy.program), "HERDR_PANE_ID": pane}
+    return subprocess.run([sys.executable, str(FORK), *args], env=env, capture_output=True, text=True,  # noqa: S603
+                          check=False)
 
 
-@pytest.fixture
-def runner(tmp_path: Path) -> ForkRunner:
-    return ForkRunner(tmp_path)
+def new_pane(sandbox: Sandbox, before: dict[str, Any]) -> dict[str, Any]:
+    """Return the only pane that was not there before."""
+    [pane] = [pane for pane_id, pane in sandbox.panes().items() if pane_id not in before]
+    return pane
 
 
-# --- successful forks
-@pytest.mark.parametrize(("placement", "create", "pane_id"), [
-    ("right", "pane split --pane w1:p2 --direction right --cwd /work --focus", "w1:p9"),
-    ("down", "pane split --pane w1:p2 --direction down --cwd /work --focus", "w1:p9"),
-    ("tab", "tab create --workspace w1 --cwd /work --focus", "w1:p9"),
-    ("workspace", "workspace create --cwd /work --focus", "w9:p1"),
-], ids=["right", "down", "tab", "workspace"])
-def test_fork(runner: ForkRunner, placement: str, create: str, pane_id: str):
-    r = runner.fork("claude-pane", placement)
-    assert r.returncode == 0, r.stderr
-    calls = runner.calls()
-    assert create in calls
-    assert f"pane run {pane_id} claude --resume {SESSION_ID} --fork-session" in calls
-    assert f"pane rename {pane_id} ⑂" in calls
+# --- forking with each action
+@pytest.mark.parametrize("placement", ["right", "down", "tab", "workspace"])
+def test_an_action_forks_the_focused_claude(sandbox: Sandbox, placement: str):
+    # The agent can run elsewhere than its shell, as in a git worktree. The fork starts where the agent runs.
+    source_id = sandbox.open_claude_pane(agent_folder="tree")
+    sandbox.save_transcript()
+    sandbox.herdr("pane", "rename", source_id, "api work")
+    before = sandbox.panes()
+
+    sandbox.run_action(f"fork-{placement}")
+
+    wait_for("the fork to start", lambda: len(sandbox.launches()) > 1)
+    [_, fork] = sandbox.launches()
+    assert fork.args == FORK_ARGS
+    assert Path(fork.cwd).samefile(sandbox.work / "tree")
+
+    source, pane = before[source_id], new_pane(sandbox, before)
+    assert pane["label"] == "⑂ api work"
+    assert pane["focused"]
+    assert (pane["workspace_id"] == source["workspace_id"]) == (placement != "workspace")
+    assert (pane["tab_id"] == source["tab_id"]) == (placement in {"right", "down"})
+    if placement in {"right", "down"}:
+        panes = sandbox.herdr("pane", "layout", "--pane", source_id)["layout"]["panes"]
+        rects = {p["pane_id"]: p["rect"] for p in panes}
+        moved = {axis for axis in ("x", "y") if rects[pane["pane_id"]][axis] > rects[source_id][axis]}
+        assert moved == ({"x"} if placement == "right" else {"y"})
 
 
 # --- the new pane is named after the source pane
-@pytest.mark.parametrize(("pane_fields", "title"), [
-    pytest.param({"label": "api work"}, "⑂ api work", id="the marker and the pane name"),
-    pytest.param({"label": None, "terminal_title_stripped": "fix-login"}, "⑂", id="an unnamed pane is the marker"),
+@pytest.mark.parametrize(("label", "title"), [
+    pytest.param(None, "⑂", id="an unnamed pane is the marker"),
     # By design: the markers show how many forks deep a pane is.
-    pytest.param({"label": "⑂ api work"}, "⑂ ⑂ api work", id="forking a fork adds another marker"),
+    pytest.param("⑂ api work", "⑂ ⑂ api work", id="forking a fork adds another marker"),
 ])
-def test_title(runner: ForkRunner, pane_fields: dict[str, object], title: str):
-    runner.fork_claude_pane_with("right", **pane_fields)
-    assert [c for c in runner.calls() if c.startswith("pane rename")] == [f"pane rename w1:p9 {title}"]
-
-
-def test_the_fork_starts_where_the_agent_runs(runner: ForkRunner):
-    # The agent can run elsewhere than the shell, as in a git worktree.
-    runner.fork_claude_pane_with("tab", foreground_cwd="/work/tree")
-    assert "tab create --workspace w1 --cwd /work/tree --focus" in runner.calls()
-
-
-def test_a_failure_is_written_to_stderr(runner: ForkRunner):
-    runner.mode = "garbage"
-    r = runner.fork("claude-pane", "right")
-    assert "fork.py: Unexpected reply from herdr pane current: not JSON" in r.stderr
+def test_title(sandbox: Sandbox, proxy: HerdrProxy, label: str | None, title: str):
+    source_id = sandbox.open_claude_pane()
+    sandbox.save_transcript()
+    if label:
+        sandbox.herdr("pane", "rename", source_id, label)
+    before = sandbox.panes()
+    done = run_fork(sandbox, proxy, source_id, "right")
+    assert done.returncode == 0, done.stderr
+    assert new_pane(sandbox, before)["label"] == title
 
 
 # --- refusals: notify, exit non-zero, create nothing
-def assert_refused(runner: ForkRunner, r: subprocess.CompletedProcess[str]):
-    calls = runner.calls()
-    assert r.returncode != 0
-    assert any(c.startswith("notification show Fork not started --body ") for c in calls), calls
-    created = [c for c in calls if c.startswith(("pane split", "tab create", "workspace create", "pane run"))]
-    assert created == []
+def assert_refused(sandbox: Sandbox, proxy: HerdrProxy, pane: str, reason: str):
+    before, launches = sandbox.panes(), sandbox.launches()
+    done = run_fork(sandbox, proxy, pane, "right")
+    assert done.returncode == 1
+    assert done.stderr == f"fork.py: {reason}\n"
+    last = proxy.calls()[-1]
+    assert last.args == ["notification", "show", "Fork not started", "--body", reason]
+    assert last.status == 0, "Herdr did not accept the notification"
+    assert sandbox.panes().keys() == before.keys()
+    assert sandbox.launches() == launches
 
 
-def test_the_notification_gives_the_reason(runner: ForkRunner):
-    runner.fork("shell-pane", "right")
-    assert "notification show Fork not started --body This pane is not running an agent." in runner.calls()
+def test_refuses_a_shell(sandbox: Sandbox, proxy: HerdrProxy):
+    assert_refused(sandbox, proxy, sandbox.open_shell_pane(), "This pane is not running an agent.")
 
 
-def test_refuses_a_session_without_messages(runner: ForkRunner):
-    runner.transcript.unlink()
-    assert_refused(runner, runner.fork("claude-pane", "right"))
-    assert any("no messages yet" in c for c in runner.calls())
+def test_refuses_a_claude_without_a_session_id(sandbox: Sandbox, proxy: HerdrProxy):
+    assert_refused(sandbox, proxy, sandbox.open_claude_pane(session_id=None),
+                   "No Claude session ID for this pane. Is its herdr integration installed?")
 
 
-@pytest.mark.parametrize("fixture", [
-    pytest.param("shell-pane", id="unsupported pane"),
-    pytest.param("bad-session", id="a session ID that a shell could run"),
-    pytest.param("no-session", id="missing session ID"),
-])
-def test_refuses(runner: ForkRunner, fixture: str):
-    assert_refused(runner, runner.fork(fixture, "right"))
+def test_refuses_a_session_id_that_a_shell_could_run(sandbox: Sandbox, proxy: HerdrProxy):
+    assert_refused(sandbox, proxy, sandbox.open_claude_pane(session_id="x; echo unsafe"),
+                   "This pane's Claude session ID is not a UUID.")
+
+
+def test_refuses_a_session_without_messages(sandbox: Sandbox, proxy: HerdrProxy):
+    pane = sandbox.open_claude_pane()
+    (sandbox.root / "home" / ".claude" / "projects").mkdir(parents=True)
+    assert_refused(sandbox, proxy, pane, "This Claude session has no messages yet. Send one, then fork.")
+
+
+def test_an_unreadable_herdr_reply_is_reported(sandbox: Sandbox, proxy: HerdrProxy):
+    pane = sandbox.open_shell_pane()
+    proxy.replace("pane current", Reply(stdout="not json\n"))
+    assert_refused(sandbox, proxy, pane, "Unexpected reply from herdr pane current: not JSON")
 
 
 @pytest.mark.parametrize("args", [["sideways"], []], ids=["unknown", "missing"])
-def test_bad_target_is_a_usage_error(runner: ForkRunner, args: list[str]):
-    assert runner.fork("claude-pane", *args).returncode == USAGE_ERROR
-    assert runner.calls() == []
-
-
-def test_unreadable_herdr_reply_is_reported(runner: ForkRunner):
-    runner.mode = "garbage"
-    assert_refused(runner, runner.fork("claude-pane", "right"))
+def test_bad_target_is_a_usage_error(proxy: HerdrProxy, monkeypatch: pytest.MonkeyPatch, args: list[str]):
+    monkeypatch.setenv("HERDR_BIN_PATH", str(proxy.program))
+    done = subprocess.run([sys.executable, str(FORK), *args], capture_output=True, check=False)  # noqa: S603
+    assert done.returncode == USAGE_ERROR
+    assert proxy.calls() == []

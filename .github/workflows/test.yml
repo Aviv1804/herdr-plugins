@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  HERDR_VERSION: 0.9.5 # min_herdr_version in fork/herdr-plugin.toml
+  CLAUDE_VERSION: 2.1.341
+
 jobs:
   test-fork:
     name: test-fork (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -16,11 +20,47 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.11", "3.13"]
+        include:
+          - os: ubuntu-latest
+            herdr: herdr-linux-x86_64
+            sha256: 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+          - os: macos-latest
+            herdr: herdr-macos-aarch64
+            sha256: fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2
+          - os: windows-latest
+            herdr: herdr-windows-x86_64.zip
+            sha256: d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Install Herdr
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/herdr" && cd "$RUNNER_TEMP/herdr"
+          curl -fsSLO --retry 3 "https://github.com/herdrdev/herdr/releases/download/v$HERDR_VERSION/${{ matrix.herdr }}"
+          python -c 'import hashlib, sys; sys.exit(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest() != sys.argv[2])' \
+            "${{ matrix.herdr }}" "${{ matrix.sha256 }}" || { echo "::error::Wrong checksum for ${{ matrix.herdr }}"; exit 1; }
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -m zipfile -e "${{ matrix.herdr }}" .
+            cygpath -w "$PWD" >> "$GITHUB_PATH"
+          else
+            mv "${{ matrix.herdr }}" herdr && chmod +x herdr
+            echo "$PWD" >> "$GITHUB_PATH"
+          fi
+      - name: Install Claude Code
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL --retry 3 https://claude.ai/install.sh | bash -s "$CLAUDE_VERSION"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install Claude Code on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & ([scriptblock]::Create((irm https://claude.ai/install.ps1))) $env:CLAUDE_VERSION
+          "$env:USERPROFILE\.local\bin" >> $env:GITHUB_PATH
+      - run: herdr --version && claude --version
       - run: pip install pytest==9.2.0
       - run: python -m pytest fork/test -v
