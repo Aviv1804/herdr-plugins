@@ -1,0 +1,17 @@
+# Lint settings for every plugin in this repo.
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["ALL"]
+ignore = [
+    "D",      # docstrings: written where they help, not on every function
+    "CPY",    # copyright notice in every file
+    "INP",    # plugins are scripts run from src/, not packages
+]
+
+[lint.flake8-annotations]
+suppress-none-returning = true
+
+[lint.per-file-ignores]
+"*/test/**" = ["S101"]   # assert: pytest tests are written with it

@@ -1,0 +1,34 @@
+id = "hazan.fork"
+name = "fork"
+version = "0.1.1"
+min_herdr_version = "0.9.5"
+description = "Fork the focused pane's agent session into a new pane."
+platforms = ["linux", "macos", "windows"]
+
+[[actions]]
+id = "fork-right"
+title = "Fork agent session to the right"
+description = "Fork the focused pane's agent session into a split on the right."
+contexts = ["pane"]
+command = ["python3", "src/fork.py", "right"]
+
+[[actions]]
+id = "fork-down"
+title = "Fork agent session below"
+description = "Fork the focused pane's agent session in a split below."
+contexts = ["pane"]
+command = ["python3", "src/fork.py", "down"]
+
+[[actions]]
+id = "fork-tab"
+title = "Fork agent session into a new tab"
+description = "Fork the focused pane's agent session in a new tab."
+contexts = ["pane"]
+command = ["python3", "src/fork.py", "tab"]
+
+[[actions]]
+id = "fork-workspace"
+title = "Fork agent session into a new workspace"
+description = "Fork the focused pane's agent session in a new workspace."
+contexts = ["pane"]
+command = ["python3", "src/fork.py", "workspace"]
